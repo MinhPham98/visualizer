@@ -80,6 +80,41 @@ export function parseInequality(input) {
     };
   }
 
+  // Pattern 2bb: Ellipsoid centered at origin -> x^2/a^2 + y^2/b^2 + z^2/c^2 <= 1
+  const ellipsoidPattern = /^x\^2\/(\d+\.?\d*)(\^2)?\+y\^2\/(\d+\.?\d*)(\^2)?\+z\^2\/(\d+\.?\d*)(\^2)?(<=|<|=)1$/;
+  const matchEllipsoid = clean.match(ellipsoidPattern);
+  if (matchEllipsoid) {
+    const xVal = parseFloat(matchEllipsoid[1]);
+    const xIsSquared = !!matchEllipsoid[2];
+    const yVal = parseFloat(matchEllipsoid[3]);
+    const yIsSquared = !!matchEllipsoid[4];
+    const zVal = parseFloat(matchEllipsoid[5]);
+    const zIsSquared = !!matchEllipsoid[6];
+
+    const a = xIsSquared ? xVal : Math.sqrt(xVal);
+    const a2 = xIsSquared ? xVal * xVal : xVal;
+    const b = yIsSquared ? yVal : Math.sqrt(yVal);
+    const b2 = yIsSquared ? yVal * yVal : yVal;
+    const c = zIsSquared ? zVal : Math.sqrt(zVal);
+    const c2 = zIsSquared ? zVal * zVal : zVal;
+
+    return {
+      type: 'custom',
+      name: 'Miền Elipsoit (3D)',
+      params: {
+        integrationType: 'triple',
+        integrand: '1',
+        xMin: -a,
+        xMax: a,
+        y1: `-${b}*sqrt(1-x^2/${a2})`,
+        y2: `${b}*sqrt(1-x^2/${a2})`,
+        z1: `-${c}*sqrt(1-x^2/${a2}-y^2/${b2})`,
+        z2: `${c}*sqrt(1-x^2/${a2}-y^2/${b2})`
+      },
+      latex: `\\frac{x^2}{${a2}} + \\frac{y^2}{${b2}} + \\frac{z^2}{${c2}} \\le 1`
+    };
+  }
+
   // Pattern 2c: Annulus (Vành khăn) -> R1^2 <= x^2 + y^2 <= R2^2
   const annulusPattern = /^(\d+\.?\d*)(\^2)?(<=|<)(?:x\^2\+y\^2|x2\+y2)(<=|<)(\d+\.?\d*)(\^2)?$/;
   const matchAnnulus = clean.match(annulusPattern);

@@ -342,6 +342,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   const [lastStandardType, setLastStandardType] = useState('spherical');
   const [keyboardTab, setKeyboardTab] = useState('basic'); // 'basic' | 'fx' | 'exponents'
   const [lastFocusedInput, setLastFocusedInput] = useState(null);
+  const [activeTheorem, setActiveTheorem] = useState(null);
   
   // Mathematical handbook overlays
   const [isHandbookOpen, setIsHandbookOpen] = useState(false);
@@ -397,6 +398,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   });
 
   const loadTheoremTemplate = (name) => {
+    setActiveTheorem(name);
     setFormulaTab('integral');
     if (name === 'green') {
       setParams(prev => ({
@@ -446,6 +448,30 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
         integrand: 'x^2 + y^2 + z^2'
       }));
       setType('custom');
+    } else if (name === 'ellipse2d') {
+      setParams(prev => ({
+        ...prev,
+        integrationType: 'double',
+        xMin: '-2',
+        xMax: '2',
+        y1: '-3*sqrt(1-x^2/4)',
+        y2: '3*sqrt(1-x^2/4)',
+        integrand: '1'
+      }));
+      setType('custom');
+    } else if (name === 'ellipsoid3d') {
+      setParams(prev => ({
+        ...prev,
+        integrationType: 'triple',
+        xMin: '-2',
+        xMax: '2',
+        y1: '-3*sqrt(1-x^2/4)',
+        y2: '3*sqrt(1-x^2/4)',
+        z1: '-4*sqrt(1-x^2/4-y^2/9)',
+        z2: '4*sqrt(1-x^2/4-y^2/9)',
+        integrand: '1'
+      }));
+      setType('custom');
     }
   };
 
@@ -454,7 +480,9 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
     if (type === 'custom') {
       setFormulaTab('integral');
     } else {
-      setFormulaTab('parser');
+      if (formulaTab !== 'integral') {
+        setFormulaTab('parser');
+      }
       setLastStandardType(type);
     }
   }, [type]);
@@ -464,7 +492,9 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
     if (tab === 'integral') {
       handleTypeChange('custom');
     } else {
-      handleTypeChange(lastStandardType);
+      if (type === 'custom') {
+        handleTypeChange(lastStandardType);
+      }
     }
   };
 
@@ -536,12 +566,15 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   }, [colors]);
 
   const handleParamChange = (key, val) => {
+    const stringKeys = [
+      'integrand', 'singleIntegrand', 'singleXMin', 'singleXMax', 'xMin', 'xMax', 'y1', 'y2', 'z1', 'z2',
+      'lineX', 'lineY', 'lineZ', 'lineFieldP', 'lineFieldQ', 'lineFieldR', 'tMin', 'tMax', 'lineType', 'integrationType',
+      'surfX', 'surfY', 'surfZ', 'surfFieldP', 'surfFieldQ', 'surfFieldR', 'uMin', 'uMax', 'vMin', 'vMax', 'surfType'
+    ];
+    if (stringKeys.includes(key)) {
+      setActiveTheorem(null);
+    }
     setParams(prev => {
-      const stringKeys = [
-        'integrand', 'singleIntegrand', 'singleXMin', 'singleXMax', 'xMin', 'xMax', 'y1', 'y2', 'z1', 'z2',
-        'lineX', 'lineY', 'lineZ', 'lineFieldP', 'lineFieldQ', 'lineFieldR', 'tMin', 'tMax', 'lineType', 'integrationType',
-        'surfX', 'surfY', 'surfZ', 'surfFieldP', 'surfFieldQ', 'surfFieldR', 'uMin', 'uMax', 'vMin', 'vMax', 'surfType'
-      ];
       const parsedVal = stringKeys.includes(key) ? val : (isNaN(parseFloat(val)) ? val : parseFloat(val));
       return {
         ...prev,
@@ -703,31 +736,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   };
   const calculateResult = () => {
     try {
-      const dPhi = ((params.phiMax - params.phiMin) * Math.PI) / 180;
-      const rDiff2 = (params.rMax ** 2 - params.rMin ** 2) / 2;
-
-      if (type === 'polar') {
-        const area = dPhi * rDiff2;
-        return {
-          metric: 'Diện tích (S)',
-          value: area.toFixed(4),
-        };
-      } else if (type === 'cylindrical') {
-        const hDiff = params.zMax - params.zMin;
-        const volume = dPhi * rDiff2 * hDiff;
-        return {
-          metric: 'Thể tích (V)',
-          value: Math.abs(volume).toFixed(4),
-        };
-      } else if (type === 'spherical') {
-        const dCosTheta = Math.cos((params.thetaMin * Math.PI) / 180) - Math.cos((params.thetaMax * Math.PI) / 180);
-        const rDiff3 = (params.rMax ** 3 - params.rMin ** 3) / 3;
-        const volume = dPhi * dCosTheta * rDiff3;
-        return {
-          metric: 'Thể tích (V)',
-          value: Math.abs(volume).toFixed(4),
-        };
-      } else if (type === 'custom') {
+      if (formulaTab === 'integral') {
         const iType = params.integrationType || 'double';
         let value = 0;
         let metric = 'Giá trị tích phân';
@@ -918,23 +927,53 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
           value: value.toFixed(4)
         };
       } else {
-        // simplex tetrahedron Dirichlet
-        const m = Math.max(0, Math.floor(params.m || 0));
-        const n = Math.max(0, Math.floor(params.n || 0));
-        const p = Math.max(0, Math.floor(params.p || 0));
-        const sa = params.simplexA || 1;
-        const sb = params.simplexB || 1;
-        const sc = params.simplexC || 1;
-        const sd = params.simplexD || 1;
+        const dPhi = ((params.phiMax - params.phiMin) * Math.PI) / 180;
+        const rDiff2 = (params.rMax ** 2 - params.rMin ** 2) / 2;
 
-        const num = fact(m) * fact(n) * fact(p) * Math.pow(sd, m + n + p + 3);
-        const den = Math.pow(sa, m + 1) * Math.pow(sb, n + 1) * Math.pow(sc, p + 1) * fact(m + n + p + 3);
-        const result = num / den;
+        if (type === 'polar') {
+          const area = dPhi * rDiff2;
+          return {
+            metric: 'Diện tích (S)',
+            value: area.toFixed(4),
+          };
+        } else if (type === 'cylindrical') {
+          const hDiff = params.zMax - params.zMin;
+          const volume = dPhi * rDiff2 * hDiff;
+          return {
+            metric: 'Thể tích (V)',
+            value: Math.abs(volume).toFixed(4),
+          };
+        } else if (type === 'spherical') {
+          const dCosTheta = Math.cos((params.thetaMin * Math.PI) / 180) - Math.cos((params.thetaMax * Math.PI) / 180);
+          const rDiff3 = (params.rMax ** 3 - params.rMin ** 3) / 3;
+          const volume = dPhi * dCosTheta * rDiff3;
+          return {
+            metric: 'Thể tích (V)',
+            value: Math.abs(volume).toFixed(4),
+          };
+        } else if (type === 'simplex') {
+          const m = Math.max(0, Math.floor(params.m || 0));
+          const n = Math.max(0, Math.floor(params.n || 0));
+          const p = Math.max(0, Math.floor(params.p || 0));
+          const sa = params.simplexA || 1;
+          const sb = params.simplexB || 1;
+          const sc = params.simplexC || 1;
+          const sd = params.simplexD || 1;
 
-        return {
-          metric: 'Trị số Dirichlet (I)',
-          value: result.toFixed(6),
-        };
+          const num = fact(m) * fact(n) * fact(p) * Math.pow(sd, m + n + p + 3);
+          const den = Math.pow(sa, m + 1) * Math.pow(sb, n + 1) * Math.pow(sc, p + 1) * fact(m + n + p + 3);
+          const result = num / den;
+
+          return {
+            metric: 'Trị số Dirichlet (I)',
+            value: result.toFixed(6),
+          };
+        } else {
+          return {
+            metric: 'Đang nhập...',
+            value: '---'
+          };
+        }
       }
     } catch (e) {
       console.error(e);
@@ -1035,7 +1074,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                 {isParserCardVisible && (
                   <div style={{ marginTop: '10px' }}>
                     {/* Two-Tab Navigation for Card 1 */}
-                    <div className="tab-navigation" style={{ margin: '0 0 14px 0', background: 'rgba(0,0,0,0.25)', padding: '3px', borderRadius: '8px' }}>
+                    <div className="tab-navigation" style={{ margin: '0 0 14px 0', background: 'var(--subtle-bg)', padding: '3px', borderRadius: '8px' }}>
                       <button 
                         type="button"
                         className={formulaTab === 'parser' ? 'active' : ''} 
@@ -1087,7 +1126,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                         </div>
 
                         {/* Mẫu miền quét nhanh */}
-                        <div style={{ marginTop: '12px', padding: '10px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                        <div style={{ marginTop: '12px', padding: '10px', background: 'var(--subtle-bg)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
                           <div style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Mẫu miền quét nhanh</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {[
@@ -1095,7 +1134,6 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                               { label: 'Hình Trụ (R=2)', value: 'x^2 + y^2 <= 4' },
                               { label: 'Hình Nón', value: 'x^2 + y^2 <= z^2' },
                               { label: 'Paraboloid', value: 'z >= x^2 + y^2' },
-                              { label: 'Elip (2D)', value: 'x^2/4 + y^2/9 <= 1' },
                               { label: 'Vành khăn (2D)', value: '1 <= x^2 + y^2 <= 4' }
                             ].map((tpl, idx) => (
                               <button
@@ -1153,7 +1191,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                 padding: '6px 8px',
                                 borderRadius: '6px',
                                 border: '1px solid var(--glass-border)',
-                                background: params.integrationType === opt.value ? 'rgba(6, 182, 212, 0.15)' : 'rgba(255,255,255,0.02)',
+                                background: params.integrationType === opt.value ? 'rgba(6, 182, 212, 0.15)' : 'var(--subtle-bg)',
                                 color: params.integrationType === opt.value ? 'var(--accent-cyan)' : 'var(--text-primary)',
                                 borderColor: params.integrationType === opt.value ? 'var(--accent-cyan)' : 'var(--glass-border)',
                                 cursor: 'pointer',
@@ -1167,7 +1205,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                               }}
                               onMouseLeave={(e) => {
                                 if (params.integrationType !== opt.value) {
-                                  e.target.style.background = 'rgba(255,255,255,0.02)';
+                                  e.target.style.background = 'var(--subtle-bg)';
                                 }
                               }}
                             >
@@ -1176,15 +1214,17 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                           ))}
                         </div>
 
-                        {/* Tính nhanh theo định lý / Hệ tọa độ */}
-                        <div style={{ marginBottom: '12px', padding: '10px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                         {/* Tính nhanh theo định lý / Hệ tọa độ */}
+                        <div style={{ marginBottom: '12px', padding: '10px', background: 'var(--subtle-bg)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
                           <div style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Tính nhanh theo định lý / Hệ tọa độ</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                             {[
                               { label: 'Định lý Green', key: 'green' },
                               { label: 'Định lý Gauss', key: 'gauss' },
                               { label: 'Tích phân Cực (R=2)', key: 'polar' },
-                              { label: 'Tích phân Cầu (R=2)', key: 'spherical' }
+                              { label: 'Tích phân Cầu (R=2)', key: 'spherical' },
+                              { label: 'Elip (2D)', key: 'ellipse2d' },
+                              { label: 'Elipsoit (3D)', key: 'ellipsoid3d' }
                             ].map((thm, idx) => (
                               <button
                                 key={'thm-quick-' + idx}
@@ -1194,16 +1234,34 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                   fontSize: '11px',
                                   padding: '5px 8px',
                                   borderRadius: '4px',
-                                  border: '1px solid var(--glass-border)',
-                                  background: 'rgba(6, 182, 212, 0.08)',
-                                  color: 'var(--text-primary)',
+                                  border: activeTheorem === thm.key ? '1px solid var(--accent-cyan)' : '1px solid var(--glass-border)',
+                                  background: activeTheorem === thm.key ? 'rgba(6, 182, 212, 0.2)' : 'rgba(6, 182, 212, 0.08)',
+                                  color: activeTheorem === thm.key ? 'var(--accent-cyan)' : 'var(--text-primary)',
                                   cursor: 'pointer',
-                                  transition: 'all 0.15s'
+                                  transition: 'all 0.15s',
+                                  fontWeight: activeTheorem === thm.key ? 'bold' : 'normal'
                                 }}
                               >
                                 {thm.label}
                               </button>
                             ))}
+                            <button
+                              onClick={() => handleTypeChange('custom')}
+                              type="button"
+                              style={{
+                                fontSize: '11px',
+                                padding: '5px 8px',
+                                borderRadius: '4px',
+                                border: '1px solid var(--accent-cyan)',
+                                background: type === 'custom' ? 'rgba(6, 182, 212, 0.2)' : 'transparent',
+                                color: 'var(--accent-cyan)',
+                                cursor: 'pointer',
+                                transition: 'all 0.15s',
+                                fontWeight: type === 'custom' ? 'bold' : 'normal'
+                              }}
+                            >
+                              👁️ Miền tự chọn
+                            </button>
                           </div>
                         </div>
 
@@ -1477,7 +1535,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                         fontSize: '11px',
                                         borderRadius: '6px',
                                         border: '1px solid var(--glass-border)',
-                                        background: params.lineType === ltype ? 'rgba(6, 182, 212, 0.15)' : 'rgba(255,255,255,0.02)',
+                                        background: params.lineType === ltype ? 'rgba(6, 182, 212, 0.15)' : 'var(--subtle-bg)',
                                         color: params.lineType === ltype ? 'var(--accent-cyan)' : 'var(--text-primary)',
                                         cursor: 'pointer',
                                         transition: 'all 0.2s'
@@ -1630,7 +1688,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                         fontSize: '11px',
                                         borderRadius: '6px',
                                         border: '1px solid var(--glass-border)',
-                                        background: params.surfType === stype ? 'rgba(6, 182, 212, 0.15)' : 'rgba(255,255,255,0.02)',
+                                        background: params.surfType === stype ? 'rgba(6, 182, 212, 0.15)' : 'var(--subtle-bg)',
                                         color: params.surfType === stype ? 'var(--accent-cyan)' : 'var(--text-primary)',
                                         cursor: 'pointer',
                                         transition: 'all 0.2s'
@@ -1682,9 +1740,11 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                             </>
                           )}
                         </div>
+                      </div>
+                    )}
 
                         {/* Fast Math Buttons inside Tab 2 */}
-                        <div style={{ marginTop: '12px', padding: '10px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                        <div style={{ marginTop: '12px', padding: '10px', background: 'var(--subtle-bg)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                             <div style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Phím nhanh tiện ích</div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1709,7 +1769,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                           </div>
 
                           {isCustomizingKeys && (
-                            <div style={{ marginBottom: '8px', padding: '10px', background: 'rgba(0,0,0,0.15)', borderRadius: '6px', border: '1px solid var(--glass-border)' }}>
+                            <div style={{ marginBottom: '8px', padding: '10px', background: 'var(--subtle-bg)', borderRadius: '6px', border: '1px solid var(--glass-border)' }}>
                               <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginBottom: '6px', fontWeight: 'bold' }}>CHỌN CÁC NÚT MUỐN HIỂN THỊ:</div>
                               
                               {/* Customize panel tabs */}
@@ -1765,7 +1825,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                         fontSize: '11px',
                                         borderRadius: '4px',
                                         border: isSelected ? '1px solid var(--accent-purple)' : '1px solid var(--glass-border)',
-                                        background: isSelected ? 'rgba(168, 85, 247, 0.25)' : 'rgba(255, 255, 255, 0.02)',
+                                        background: isSelected ? 'rgba(168, 85, 247, 0.25)' : 'var(--subtle-bg)',
                                         color: isSelected ? '#ffffff' : 'var(--text-primary)',
                                         cursor: 'pointer',
                                         fontWeight: isSelected ? 'bold' : 'normal',
@@ -1783,7 +1843,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                 <button
                                   type="button"
                                   onClick={() => setQuickKeysList(['.', 'x', 'y', 'z', '(', ')', '∫', '∬', '∭', 'dx', 'dy', 'dz'])}
-                                  style={{ fontSize: '10px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--glass-border)', color: 'var(--text-secondary)', borderRadius: '4px', cursor: 'pointer' }}
+                                  style={{ fontSize: '10px', padding: '4px 8px', background: 'var(--subtle-bg)', border: '1px solid var(--glass-border)', color: 'var(--text-secondary)', borderRadius: '4px', cursor: 'pointer' }}
                                 >
                                   Mặc định
                                 </button>
@@ -1814,8 +1874,6 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                             </div>
                           )}
                         </div>
-                      </div>
-                    )}
 
                     {/* Expandable Tabbed Virtual Keyboard - Shared by both tabs */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', marginBottom: '8px' }}>
@@ -1831,7 +1889,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                     </div>
 
                     {isKeyboardVisible && (
-                      <div style={{ marginTop: '4px', background: 'rgba(0,0,0,0.15)', padding: '10px', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                      <div style={{ marginTop: '4px', background: 'var(--subtle-bg)', padding: '10px', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
                         {/* Tabbed Keyboard Headers */}
                         <div style={{ display: 'flex', gap: '4px', marginBottom: '8px', borderBottom: '1px solid var(--glass-border)', paddingBottom: '6px' }}>
                           {[
@@ -1984,7 +2042,6 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                   { label: 'Hình Trụ (R=2)', value: 'x^2 + y^2 <= 4' },
                                   { label: 'Hình Nón', value: 'x^2 + y^2 <= z^2' },
                                   { label: 'Paraboloid', value: 'z >= x^2 + y^2' },
-                                  { label: 'Elip (2D)', value: 'x^2/4 + y^2/9 <= 1' },
                                   { label: 'Vành khăn (2D)', value: '1 <= x^2 + y^2 <= 4' }
                                 ].map((tpl, idx) => (
                                   <button
@@ -2086,7 +2143,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                 params.integrationType === 'line' ? 'Tích phân Đường' : 'Tích phân Mặt'
                               }
                             </div>
-                            <div style={{ fontSize: '16px', color: 'var(--accent-cyan)', background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '6px', textAlign: 'center', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ fontSize: '16px', color: 'var(--accent-cyan)', background: 'var(--subtle-bg)', padding: '10px', borderRadius: '6px', textAlign: 'center', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <Latex math={(() => {
                                 const toL = toLatexFormula;
                                 if (params.integrationType === 'single') {
@@ -2245,12 +2302,6 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                         onClick={() => handleTypeChange('simplex')}
                       >
                         <Calculator size={16} /> Dirichlet
-                      </button>
-                      <button 
-                        className={type === 'custom' ? 'active' : ''} 
-                        onClick={() => handleTypeChange('custom')}
-                      >
-                        <Sliders size={16} /> Tự chọn
                       </button>
                     </nav>
 

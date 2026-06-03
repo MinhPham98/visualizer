@@ -23,6 +23,9 @@
   --input-bg: rgba(0, 0, 0, 0.3);
   --color-picker-bg: rgba(255, 255, 255, 0.01);
   --color-picker-bg-active: rgba(255, 255, 255, 0.05);
+  --subtle-bg: rgba(0, 0, 0, 0.2);
+  --subtle-bg-hover: rgba(0, 0, 0, 0.3);
+  --keyboard-key-bg: rgba(255, 255, 255, 0.05);
 }
 
 body, input, button, select, textarea, table, th, td {
@@ -976,24 +979,27 @@ body {
 
 /* Light Theme Variable Overrides */
 .light-theme {
-  --bg-dark: #f0f2f5;
-  --panel-bg: rgba(255, 255, 255, 0.85);
+  --bg-dark: #f1f5f9; /* Slate 100 background */
+  --panel-bg: rgba(255, 255, 255, 0.98); /* clean white sidebar panel */
   --glass-bg: #ffffff;
-  --glass-border: rgba(148, 163, 184, 0.2);
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
+  --glass-border: rgba(15, 23, 42, 0.16); /* crisp borders for better separation */
+  --text-primary: #0f172a; /* high-contrast dark text */
+  --text-secondary: #334155; /* high-contrast secondary text */
   --input-bg: #ffffff;
-  --accent-cyan: #0284c7;
-  --accent-purple: #7c3aed;
+  --accent-cyan: #0284c7; /* deep vibrant cyan */
+  --accent-purple: #6d28d9; /* vibrant royal violet */
   --accent-pink: #db2777;
-  --accent-yellow: #ca8a04;
-  --accent-red: #dc2626;
-  --accent-green: #16a34a;
-  --accent-blue: #2563eb;
-  --shadow-neon: 0 0 12px rgba(124, 58, 237, 0.15);
-  --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.08);
-  --color-picker-bg: rgba(15, 23, 42, 0.02);
-  --color-picker-bg-active: rgba(15, 23, 42, 0.05);
+  --accent-yellow: #a16207; /* high readability yellow/gold */
+  --accent-red: #b91c1c;
+  --accent-green: #15803d;
+  --accent-blue: #1d4ed8;
+  --shadow-neon: 0 0 12px rgba(109, 40, 217, 0.12);
+  --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.06);
+  --color-picker-bg: rgba(15, 23, 42, 0.04);
+  --color-picker-bg-active: rgba(15, 23, 42, 0.08);
+  --subtle-bg: rgba(15, 23, 42, 0.05); /* clean light background instead of dark grey */
+  --subtle-bg-hover: rgba(15, 23, 42, 0.1);
+  --keyboard-key-bg: rgba(2, 132, 199, 0.06); /* fresh tint for virtual keys */
 }
 
 .light-theme body {
