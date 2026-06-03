@@ -219,17 +219,21 @@ body {
 
 .btn-math-key {
   flex: 1;
-  min-width: 28px;
-  background: rgba(255, 255, 255, 0.04);
+  min-width: 36px;
+  height: 38px;
+  background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--glass-border);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 5px 3px;
-  border-radius: 5px;
+  font-size: 13px;
+  padding: 8px 4px;
+  border-radius: 6px;
   cursor: pointer;
   text-align: center;
   transition: all 0.15s ease-out;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .btn-math-key:hover {

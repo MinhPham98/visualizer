@@ -8,7 +8,9 @@ import {
   createCylindricalGeometry,
   createSphericalGeometry,
   createTetrahedronGeometry,
+  createCustomGeometry,
 } from './geometryHelpers';
+import { parse } from 'mathjs';
 
 // Reacts to dynamic changes in zoom
 const CameraController = ({ zoom }) => {
@@ -323,6 +325,68 @@ const SweepParticles = ({ type, params, color, particleCount = 3000 }) => {
     const count = particleCount;
     const pos = new Float32Array(count * 3);
 
+    if (type === 'custom') {
+      let fnY1, fnY2, fnZ1, fnZ2, fnIntegrand;
+      const isDouble = params.integrationType === 'double';
+      try {
+        fnIntegrand = parse(params.integrand || '1').compile();
+        fnY1 = parse(params.y1 || '0').compile();
+        fnY2 = parse(params.y2 || '1').compile();
+        fnZ1 = !isDouble ? parse(params.z1 || '0').compile() : null;
+        fnZ2 = !isDouble ? parse(params.z2 || '1').compile() : null;
+      } catch (e) {
+        return new Float32Array(0);
+      }
+
+      const xMin = parseFloat(params.xMin !== undefined ? params.xMin : 0);
+      const xMax = parseFloat(params.xMax !== undefined ? params.xMax : 1);
+
+      for (let i = 0; i < count; i++) {
+        const x = xMin + Math.random() * (xMax - xMin);
+        let yMinVal = 0, yMaxVal = 1;
+        try {
+          yMinVal = fnY1.evaluate({ x });
+          yMaxVal = fnY2.evaluate({ x });
+        } catch(e) {}
+        if (isNaN(yMinVal)) yMinVal = 0;
+        if (isNaN(yMaxVal)) yMaxVal = 1;
+        if (yMinVal > yMaxVal) {
+          const t = yMinVal; yMinVal = yMaxVal; yMaxVal = t;
+        }
+
+        const y = yMinVal + Math.random() * (yMaxVal - yMinVal);
+        let zLow = 0, zHigh = 1;
+
+        if (isDouble) {
+          let fVal = 0;
+          try {
+            fVal = fnIntegrand.evaluate({ x, y });
+          } catch(e) {}
+          if (isNaN(fVal)) fVal = 0;
+          zLow = 0;
+          zHigh = fVal;
+        } else {
+          try {
+            zLow = fnZ1.evaluate({ x, y });
+            zHigh = fnZ2.evaluate({ x, y });
+          } catch(e) {}
+          if (isNaN(zLow)) zLow = 0;
+          if (isNaN(zHigh)) zHigh = 1;
+        }
+
+        if (zLow > zHigh) {
+          const t = zLow; zLow = zHigh; zHigh = t;
+        }
+
+        const z = zLow + Math.random() * (zHigh - zLow);
+
+        pos[i * 3] = x;
+        pos[i * 3 + 1] = y;
+        pos[i * 3 + 2] = z;
+      }
+      return pos;
+    }
+
     const phiMinRad = (phiMin * Math.PI) / 180;
     const phiMaxRad = (phiMax * Math.PI) / 180;
     const thetaMinRad = (thetaMin * Math.PI) / 180;
@@ -354,7 +418,7 @@ const SweepParticles = ({ type, params, color, particleCount = 3000 }) => {
       pos[i * 3 + 2] = pz;
     }
     return pos;
-  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax]);
+  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, params]);
 
   return (
     <points>
@@ -389,6 +453,8 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
       return createCylindricalGeometry(rMin, rMax, phiMin, phiMax, zMin, zMax, divs, 1);
     } else if (type === 'spherical') {
       return createSphericalGeometry(rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, divs, divs);
+    } else if (type === 'custom') {
+      return createCustomGeometry(params, divs);
     } else {
       // Simplex tetrahedron
       return createTetrahedronGeometry(
@@ -398,11 +464,11 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
         params.simplexD || 1
       );
     }
-  }, [type, a, b, c, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, params.simplexA, params.simplexB, params.simplexC, params.simplexD, meshDivisions]);
+  }, [type, params, meshDivisions]);
 
   // Excluded inner core region geometry (from r=0 to r=rMin)
   const innerGeometry = useMemo(() => {
-    if (rMin <= 0 || type === 'simplex') return null;
+    if (rMin <= 0 || type === 'simplex' || type === 'custom') return null;
     const divs = meshDivisions || 16;
     if (type === 'polar') {
       return createPolarGeometry(0, rMin, phiMin, phiMax, divs);
@@ -414,8 +480,8 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
   }, [type, rMin, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, meshDivisions]);
 
   const activeColor = colors 
-    ? (type === 'polar' ? colors.polar : type === 'cylindrical' ? colors.cylindrical : type === 'spherical' ? colors.spherical : colors.simplex)
-    : (type === 'polar' ? '#06b6d4' : type === 'cylindrical' ? '#a855f7' : type === 'spherical' ? '#f97316' : '#eab308');
+    ? (type === 'polar' ? colors.polar : type === 'cylindrical' ? colors.cylindrical : type === 'spherical' ? colors.spherical : type === 'custom' ? colors.custom : colors.simplex)
+    : (type === 'polar' ? '#06b6d4' : type === 'cylindrical' ? '#a855f7' : type === 'spherical' ? '#f97316' : type === 'custom' ? '#a855f7' : '#eab308');
 
   const coreColor = colors ? colors.innerCore : '#22c55e';
 
@@ -492,6 +558,128 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
     </group>
   );
 };
+
+const CustomFieldVisuals = ({ params }) => {
+  const iType = params.integrationType || 'double';
+  const isVectorLine = iType === 'line' && params.lineType === 'vector';
+  const isVectorSurf = iType === 'surface' && params.surfType === 'vector';
+  const isScalarSurf = iType === 'surface' && params.surfType === 'scalar';
+
+  const arrows = useMemo(() => {
+    const list = [];
+    if (isVectorLine) {
+      let fnX, fnY, fnZ, fnP, fnQ, fnR;
+      try {
+        fnX = parse(params.lineX || 'cos(t)').compile();
+        fnY = parse(params.lineY || 'sin(t)').compile();
+        fnZ = parse(params.lineZ || '0').compile();
+        fnP = parse(params.lineFieldP || '-y').compile();
+        fnQ = parse(params.lineFieldQ || 'x').compile();
+        fnR = parse(params.lineFieldR || '0').compile();
+
+        const tMin = parseFloat(parse(params.tMin || '0').evaluate());
+        const tMax = parseFloat(parse(params.tMax || '2*pi').evaluate());
+
+        if (!isNaN(tMin) && !isNaN(tMax) && tMin < tMax) {
+          const steps = 15;
+          for (let i = 0; i < steps; i++) {
+            const t = tMin + (i / (steps - 1)) * (tMax - tMin);
+            const x = fnX.evaluate({ t });
+            const y = fnY.evaluate({ t });
+            const z = fnZ.evaluate({ t });
+
+            const P = fnP.evaluate({ x, y, z });
+            const Q = fnQ.evaluate({ x, y, z });
+            const R = fnR.evaluate({ x, y, z });
+
+            const origin = new THREE.Vector3(x, y, z);
+            const dir = new THREE.Vector3(P, Q, R);
+            const len = Math.min(1.0, dir.length() * 0.3 + 0.1);
+            dir.normalize();
+
+            list.push({ origin, dir, len, color: '#f43f5e' });
+          }
+        }
+      } catch (e) {}
+    } else if (isVectorSurf || isScalarSurf) {
+      let fnX, fnY, fnZ, fnP, fnQ, fnR;
+      try {
+        fnX = parse(params.surfX || 'u*cos(v)').compile();
+        fnY = parse(params.surfY || 'u*sin(v)').compile();
+        fnZ = parse(params.surfZ || 'u^2').compile();
+        if (isVectorSurf) {
+          fnP = parse(params.surfFieldP || '0').compile();
+          fnQ = parse(params.surfFieldQ || '0').compile();
+          fnR = parse(params.surfFieldR || '1').compile();
+        }
+
+        const uMin = parseFloat(parse(params.uMin || '0').evaluate());
+        const uMax = parseFloat(parse(params.uMax || '2').evaluate());
+        const vMin = parseFloat(parse(params.vMin || '0').evaluate());
+        const vMax = parseFloat(parse(params.vMax || '2*pi').evaluate());
+
+        if (!isNaN(uMin) && !isNaN(uMax) && uMin < uMax && !isNaN(vMin) && !isNaN(vMax) && vMin < vMax) {
+          const Nu = 6;
+          const Nv = 6;
+          const eps = 1e-4;
+
+          for (let i = 0; i < Nu; i++) {
+            const u = uMin + (i / (Nu - 1)) * (uMax - uMin);
+            for (let j = 0; j < Nv; j++) {
+              const v = vMin + (j / (Nv - 1)) * (vMax - vMin);
+
+              const x = fnX.evaluate({ u, v });
+              const y = fnY.evaluate({ u, v });
+              const z = fnZ.evaluate({ u, v });
+
+              const dx_du = (fnX.evaluate({ u: u + eps, v }) - fnX.evaluate({ u: u - eps, v })) / (2 * eps);
+              const dy_du = (fnY.evaluate({ u: u + eps, v }) - fnY.evaluate({ u: u - eps, v })) / (2 * eps);
+              const dz_du = (fnZ.evaluate({ u: u + eps, v }) - fnZ.evaluate({ u: u - eps, v })) / (2 * eps);
+
+              const dx_dv = (fnX.evaluate({ u, v: v + eps }) - fnX.evaluate({ u, v: v - eps })) / (2 * eps);
+              const dy_dv = (fnY.evaluate({ u, v: v + eps }) - fnY.evaluate({ u, v: v - eps })) / (2 * eps);
+              const dz_dv = (fnZ.evaluate({ u, v: v + eps }) - fnZ.evaluate({ u, v: v - eps })) / (2 * eps);
+
+              const nx = dy_du * dz_dv - dz_du * dy_dv;
+              const ny = dz_du * dx_dv - dx_du * dz_dv;
+              const nz = dx_du * dy_dv - dy_du * dx_dv;
+
+              const origin = new THREE.Vector3(x, y, z);
+
+              if (isVectorSurf) {
+                const P = fnP.evaluate({ x, y, z });
+                const Q = fnQ.evaluate({ x, y, z });
+                const R = fnR.evaluate({ x, y, z });
+                const dir = new THREE.Vector3(P, Q, R);
+                const len = Math.min(1.0, dir.length() * 0.3 + 0.1);
+                dir.normalize();
+                list.push({ origin, dir, len, color: '#10b981' });
+              } else {
+                const dir = new THREE.Vector3(nx, ny, nz);
+                const len = 0.5;
+                dir.normalize();
+                list.push({ origin, dir, len, color: '#3b82f6' });
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    }
+    return list;
+  }, [params, isVectorLine, isVectorSurf, isScalarSurf]);
+
+  return (
+    <group>
+      {arrows.map((arr, idx) => (
+        <arrowHelper
+          key={'arr-' + idx}
+          args={[arr.dir, arr.origin, arr.len, arr.color, 0.15, 0.06]}
+        />
+      ))}
+    </group>
+  );
+};
+
 const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLocked, theme = 'dark', colors, toggleTheme, meshDivisions, unitSpacing = 0.5, setUnitSpacing, renderMode = 'solid', setRenderMode, particleCount = 3000, setParticleCount }) => {
   const [showXAxis, setShowXAxis] = useState(true);
   const [showYAxis, setShowYAxis] = useState(true);
@@ -586,6 +774,10 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
       const yCut = simplexB > 0 ? simplexD / simplexB : 5;
       const zCut = simplexC > 0 ? simplexD / simplexC : 5;
       return Math.max(8, xCut + 2, yCut + 2, zCut + 2);
+    } else if (type === 'custom') {
+      const xMaxVal = Math.abs(parseFloat(params.xMax) || 2);
+      const xMinVal = Math.abs(parseFloat(params.xMin) || 0);
+      return Math.max(8, xMaxVal + 3, xMinVal + 3);
     } else {
       const maxZ = type === 'cylindrical' ? Math.max(Math.abs(zMin), Math.abs(zMax)) : rMax;
       // Trục luôn tự động dài hơn rMax + 2 (đối với cầu/trụ/cực) để vật thể không bị chạm đầu trục
@@ -622,8 +814,8 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
         {showYAxis && <Axis dir={new THREE.Vector3(0, 1, 0)} color={customYColor} label="Y" length={axisLength} showNegative={showNegativeAxes} />}
         {showZAxis && <Axis dir={new THREE.Vector3(0, 0, 1)} color={customZColor} label="Z" length={axisLength} showNegative={showNegativeAxes} />}
 
-        {/* Dynamic mesh volume representation */}
         <VolumeMesh type={type} params={params} colors={colors} renderMode={renderMode} meshDivisions={meshDivisions} particleCount={particleCount} />
+        {type === 'custom' && <CustomFieldVisuals params={params} />}
 
         {/* Guidelines / Angle sweeps centered around the shape offset */}
         <group position={[params.a, params.b, params.c]}>
@@ -666,7 +858,7 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
           )}
 
           {/* Azimuth Angle Sweep indicator (phi) on XY plane */}
-          {type !== 'simplex' && (
+          {type !== 'simplex' && type !== 'custom' && (
             <>
               {showGuidePhi && (
                 <AngleSweepArc
