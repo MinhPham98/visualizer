@@ -467,7 +467,7 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
         params.simplexD || 1
       );
     }
-  }, [type, params, meshDivisions]);
+  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, params, meshDivisions]);
 
   const shellGeometry = useMemo(() => {
     const divs = meshDivisions || 16;
@@ -477,7 +477,7 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
       return createSphericalGeometry(rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, divs, divs, true);
     }
     return geometry;
-  }, [type, params, meshDivisions, geometry]);
+  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, params, meshDivisions, geometry]);
 
   const cutGeometry = useMemo(() => {
     const divs = meshDivisions || 16;
@@ -487,7 +487,7 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
       return createSphericalGeometry(rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, divs, divs, false, true);
     }
     return geometry;
-  }, [type, params, meshDivisions, geometry]);
+  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, params, meshDivisions, geometry]);
 
   // Excluded inner core region geometry (from r=0 to r=rMin)
   const innerGeometry = useMemo(() => {
