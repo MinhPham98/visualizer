@@ -14,11 +14,10 @@ A premium interactive educational portal showcasing 2D & 3D simulators for physi
 * **Grid adjustments:** Customizable step counts, grid alignments, and projections.
 
 ### 🧪 2. Dao động Con lắc đơn (Simple Pendulum Dynamics)
-* **Real-time ODE Solver:** Physical integration of pendulum angular motion with air friction/damping ($b$).
+* **Real-time ODE Solver:** Physical integration of pendulum angular motion with air friction/damping ($b$) using the high-precision **Runge-Kutta 4 (RK4)** numerical method.
+* **Interactive Drag & Drop:** Users can directly grab and drag the pendulum bob on the canvas to visually alter initial angles.
+* **Calculations Panel & Pause Overlay:** Comparative outputs for small-angle approximation period ($T_0$) vs. exact elliptic period ($T$) calculations in real time, with an on-canvas HUD for exact Velocity and Energy tracking.
 * **Vector arrows legend:** High-contrast graphic overlays for Gravity ($F_g$), Tension ($T$), and Restoring ($F_r$) forces.
-* **Calculations Panel:** Comparative outputs for small-angle approximation period ($T_0$) vs. exact elliptic period ($T$) calculations in real time.
-* **Real-time chart:** Scrolling sine/cosine waveform display of angular displacement $\theta(t)$.
-* **Controls Dashboard:** Play/Pause, Reset parameters, zoom scales, and custom planetary presets (Earth, Moon, Mars, Jupiter).
 
 ---
 
@@ -29,6 +28,16 @@ A premium interactive educational portal showcasing 2D & 3D simulators for physi
 * **Physics & Charts:** HTML5 2D Context Canvas API
 * **Mathematics:** KaTeX (high-performance LaTeX rendering engine)
 * **Build System:** Vite (lightning-fast HMR and bundle configurations)
+
+---
+
+## 📚 Project Documentation
+
+To maintain code quality and ensure a smooth onboarding process, this project adheres to strict documentation standards:
+* [**QUY_TAC_THIET_KE.md**](./QUY_TAC_THIET_KE.md): Strict UI/UX guidelines, Layout structure, Theme styling, and Modals/Shortcuts standardisation.
+* [**ONBOARDING.md**](./ONBOARDING.md): Architectural overview, expected outcomes, and testing guidelines for new developers.
+* [**CODING_CONVENTIONS.md**](./CODING_CONVENTIONS.md): JavaScript/React coding standards, naming conventions, and structural organization.
+* [**CHANGELOG.md**](./CHANGELOG.md): A comprehensive timeline of all notable changes and feature releases.
 
 ---
 

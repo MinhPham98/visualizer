@@ -2,6 +2,19 @@
 
 All notable changes to the 3D Math Integration Visualizer project will be documented in this file.
 
+## [2026-06-04] - Pendulum Visualizer Polish & Onboarding Docs
+
+### Added
+- **Runge-Kutta 4 (RK4) Integration**: Upgraded the physical simulation engine to use the RK4 numerical method, resolving large-angle inaccuracies associated with simple approximations.
+- **Interactive Drag & Drop**: Implemented real-time interactive canvas manipulation. Users can click and drag the pendulum bob to dynamically adjust the release angle, instantly updating parameters.
+- **Pause Statistics Overlay**: Added an on-canvas HUD during pause/drag states to display real-time physical values (Velocity, Potential Energy, Kinetic Energy, and Angle in degrees).
+- **Number & Math Formatting**: Integrated `mathjs` to elegantly format calculation results (Period, Angular Frequency, Coordinates) into fraction-and-decimal combinations.
+- **Dual Angle Units**: Angle measurements now consistently display both Degrees and Radians synchronously across the UI and Canvas.
+- **Onboarding & Design Rules Documentation**: Created an extensive `ONBOARDING.md` containing architectural overviews and testing guidelines, and updated `QUY_TAC_THIET_KE.md` with strict rules for Keyboard Shortcuts and Badges.
+
+### Fixed
+- **UI Contrast & Layout Overlaps**: Fixed contrast issues within the "Động Lực Học & Kết quả" card for Light Theme, adjusted Legend text color to ensure readability against dark backgrounds, and restructured the bottom overlay layout into a responsive Flex-container to prevent the Guide Banner from overlapping with Side Controls.
+
 ## [2026-06-04] - Visualizer Keyboard Shortcuts & UI Standardisation
 
 ### Added
