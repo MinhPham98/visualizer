@@ -2,6 +2,15 @@
 
 All notable changes to the 3D Math Integration Visualizer project will be documented in this file.
 
+## [2026-06-04] - Visualizer Keyboard Shortcuts & UI Standardisation
+
+### Added
+- **Dynamic Keyboard Shortcuts**: Implemented keydown handlers globally with input focus checks. Default keys: X/Y/Z (Axes), G/J/K (XY/XZ/YZ Grid Planes), C/M (Cut/Meridian Edges), S/W/P (Solid/Wireframe/Particles rendering), L (lock view), 1-4 (Iso/Front/Side/Top view presets), U/I/O (r/phi/theta limit guides), V (comparison panel), N (axis legend), E (bottom-left stacked buttons), and B (Sidebar collapse).
+- **Custom Keyboard Assignments Modal**: Created a glassmorphic configuration modal allowing users to custom-bind any keyboard keys to shortcuts, persisting assignments in `localStorage`.
+- **Shortcuts Guide HUD Overlay**: Added a premium guide box showing dynamic key assignments, toggled via a new Keyboard icon button inside the bottom instructions guide overlay.
+- **Photoshop Style Zoom**: Mapped `+` / `-` keys directly to viewport zoom, and intercepted browser `Ctrl +` / `Ctrl -` actions to smoothly zoom the 3D canvas viewport in `0.1` increments.
+- **Standardised Sidebar Card Titles**: Renamed card headers to standard Vietnamese academic titles: `Công thức & Tích phân`, `Giới hạn miền quét`, `Tính toán & Kết quả`, `Tích phân Dirichlet`, and `Lịch sử cấu hình`.
+
 ## [2026-06-04] - Visualizer Enhancements & Interface Polish
 
 ### Added

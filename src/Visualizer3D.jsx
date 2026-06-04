@@ -976,7 +976,7 @@ const CustomFieldVisuals = ({ params }) => {
   );
 };
 
-const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLocked, theme = 'dark', colors, toggleTheme, meshDivisions, unitSpacing = 0.5, setUnitSpacing, renderMode = 'solid', setRenderMode, particleCount = 3000, setParticleCount }) => {
+const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLocked, theme = 'dark', colors, toggleTheme, meshDivisions, unitSpacing = 0.5, setUnitSpacing, renderMode = 'solid', setRenderMode, particleCount = 3000, setParticleCount, shortcutMap = {} }) => {
   const [showXAxis, setShowXAxis] = useState(true);
   const [showYAxis, setShowYAxis] = useState(true);
   const [showZAxis, setShowZAxis] = useState(true);
@@ -1064,6 +1064,62 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
     controls.update();
     setActivePreset(preset);
   };
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const activeTag = document.activeElement ? document.activeElement.tagName.toUpperCase() : '';
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable)) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === (shortcutMap.toggleX || 'x').toLowerCase()) {
+        setShowXAxis(prev => !prev);
+      } else if (key === (shortcutMap.toggleY || 'y').toLowerCase()) {
+        setShowYAxis(prev => !prev);
+      } else if (key === (shortcutMap.toggleZ || 'z').toLowerCase()) {
+        setShowZAxis(prev => !prev);
+      } else if (key === (shortcutMap.toggleCut || 'c').toLowerCase()) {
+        setShowCutEdges(prev => !prev);
+      } else if (key === (shortcutMap.toggleMeridian || 'm').toLowerCase()) {
+        setShowMeridianEdges(prev => !prev);
+      } else if (key === (shortcutMap.toggleGridXY || 'g').toLowerCase()) {
+        setShowGridXY(prev => !prev);
+      } else if (key === (shortcutMap.toggleGridXZ || 'j').toLowerCase()) {
+        setShowGridXZ(prev => !prev);
+      } else if (key === (shortcutMap.toggleGridYZ || 'k').toLowerCase()) {
+        setShowGridYZ(prev => !prev);
+      } else if (key === (shortcutMap.toggleGuideR || 'u').toLowerCase()) {
+        setShowGuideR(prev => !prev);
+      } else if (key === (shortcutMap.toggleGuidePhi || 'i').toLowerCase()) {
+        setShowGuidePhi(prev => !prev);
+      } else if (key === (shortcutMap.toggleGuideDelta || 'o').toLowerCase()) {
+        setShowGuideDelta(prev => !prev);
+      } else if (key === (shortcutMap.modeSolid || 's').toLowerCase()) {
+        setRenderMode('solid');
+      } else if (key === (shortcutMap.modeWireframe || 'w').toLowerCase()) {
+        setRenderMode('wireframe');
+      } else if (key === (shortcutMap.modeParticles || 'p').toLowerCase()) {
+        setRenderMode('particles');
+      } else if (key === (shortcutMap.toggleLock || 'l').toLowerCase()) {
+        setIsLocked(prev => !prev);
+      } else if (key === (shortcutMap.viewIso || '1').toLowerCase()) {
+        handlePresetView('iso');
+      } else if (key === (shortcutMap.viewFront || '2').toLowerCase()) {
+        handlePresetView('front');
+      } else if (key === (shortcutMap.viewSide || '3').toLowerCase()) {
+        handlePresetView('side');
+      } else if (key === (shortcutMap.viewTop || '4').toLowerCase()) {
+        handlePresetView('top');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [setRenderMode, setIsLocked, handlePresetView, shortcutMap]);
+
 
   const axisLength = useMemo(() => {
     const { a = 0, b = 0, c = 0, rMax = 5, zMax = 1.5, zMin = -1.5, simplexA = 1, simplexB = 0.8, simplexC = 1, simplexD = 2.6 } = params;

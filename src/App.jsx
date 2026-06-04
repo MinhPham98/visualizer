@@ -13,6 +13,7 @@ import {
   Save, 
   Play,
   HelpCircle,
+  Keyboard,
   Lock,
   Unlock,
   Sun,
@@ -343,6 +344,55 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   const [isBottomLeftCollapsed, setIsBottomLeftCollapsed] = useState(false);
   const [isLegendCollapsed, setIsLegendCollapsed] = useState(true);
   const [isInstructionCollapsed, setIsInstructionCollapsed] = useState(true);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  const [isShortcutModalOpen, setIsShortcutModalOpen] = useState(false);
+  const [activeListeningAction, setActiveListeningAction] = useState(null);
+  
+  const defaultShortcuts = useMemo(() => ({
+    toggleX: 'x',
+    toggleY: 'y',
+    toggleZ: 'z',
+    toggleCut: 'c',
+    toggleMeridian: 'm',
+    toggleGridXY: 'g',
+    toggleGridXZ: 'j',
+    toggleGridYZ: 'k',
+    modeSolid: 's',
+    modeWireframe: 'w',
+    modeParticles: 'p',
+    toggleLock: 'l',
+    viewIso: '1',
+    viewFront: '2',
+    viewSide: '3',
+    viewTop: '4',
+    zoomIn: '=',
+    zoomOut: '-',
+    toggleFormulaCard: 'f',
+    toggleSlidersCard: 't',
+    toggleCalculationsCard: 'r',
+    toggleDirichletCard: 'd',
+    toggleHistoryCard: 'h',
+    toggleGuideR: 'u',
+    toggleGuidePhi: 'i',
+    toggleGuideDelta: 'o',
+    toggleComparison: 'v',
+    toggleLegend: 'n',
+    toggleBottomLeft: 'e',
+    toggleSidebar: 'b',
+  }), []);
+
+  const [shortcutMap, setShortcutMap] = useState(() => {
+    const cached = localStorage.getItem('custom_shortcut_map');
+    if (cached) {
+      try {
+        return { ...defaultShortcuts, ...JSON.parse(cached) };
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    return defaultShortcuts;
+  });
   
   // Custom Confirmation Modal state
   const [confirmModal, setConfirmModal] = useState({
@@ -618,6 +668,87 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   useEffect(() => {
     localStorage.setItem('quick_keys_list', JSON.stringify(quickKeysList));
   }, [quickKeysList]);
+
+  // Hook to record key assignments during settings/configuration listening
+  useEffect(() => {
+    if (!activeListeningAction) return;
+
+    const handleKeyRecord = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      let key = e.key;
+      if (key === ' ') key = 'Space';
+      
+      const newMap = { ...shortcutMap, [activeListeningAction]: key.toLowerCase() };
+      setShortcutMap(newMap);
+      localStorage.setItem('custom_shortcut_map', JSON.stringify(newMap));
+      setActiveListeningAction(null);
+    };
+
+    window.addEventListener('keydown', handleKeyRecord, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyRecord, true);
+    };
+  }, [activeListeningAction, shortcutMap]);
+
+  // Global listener for shortcut actions on the app side (Zoom, Lock, sidebar boxes)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const activeTag = document.activeElement ? document.activeElement.tagName.toUpperCase() : '';
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable)) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      // Handle Zoom In
+      if (
+        (key === (shortcutMap.zoomIn || '=').toLowerCase()) ||
+        (ctrlOrMeta && (key === '=' || key === '+'))
+      ) {
+        e.preventDefault();
+        setZoom(prev => Math.min(2.5, parseFloat((prev + 0.1).toFixed(1))));
+      }
+      // Handle Zoom Out
+      else if (
+        (key === (shortcutMap.zoomOut || '-').toLowerCase()) ||
+        (ctrlOrMeta && key === '-')
+      ) {
+        e.preventDefault();
+        setZoom(prev => Math.max(0.5, parseFloat((prev - 0.1).toFixed(1))));
+      }
+      // Handle Lock Angle
+      else if (key === (shortcutMap.toggleLock || 'l').toLowerCase()) {
+        setIsLocked(prev => !prev);
+      }
+      // Toggle sidebar cards
+      else if (key === (shortcutMap.toggleFormulaCard || 'f').toLowerCase()) {
+        setIsParserCardVisible(prev => !prev);
+      } else if (key === (shortcutMap.toggleSlidersCard || 't').toLowerCase()) {
+        setIsSlidersCardVisible(prev => !prev);
+      } else if (key === (shortcutMap.toggleCalculationsCard || 'r').toLowerCase()) {
+        setIsCalcsCardVisible(prev => !prev);
+      } else if (key === (shortcutMap.toggleDirichletCard || 'd').toLowerCase()) {
+        setIsDirichletCardVisible(prev => !prev);
+      } else if (key === (shortcutMap.toggleHistoryCard || 'h').toLowerCase()) {
+        setIsHistoryVisible(prev => !prev);
+      } else if (key === (shortcutMap.toggleComparison || 'v').toLowerCase()) {
+        setIsComparisonCollapsed(prev => !prev);
+      } else if (key === (shortcutMap.toggleLegend || 'n').toLowerCase()) {
+        setIsLegendCollapsed(prev => !prev);
+      } else if (key === (shortcutMap.toggleBottomLeft || 'e').toLowerCase()) {
+        setIsBottomLeftCollapsed(prev => !prev);
+      } else if (key === (shortcutMap.toggleSidebar || 'b').toLowerCase()) {
+        setIsSidebarCollapsed(prev => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [shortcutMap, setZoom, setIsLocked, setIsComparisonCollapsed, setIsLegendCollapsed, setIsBottomLeftCollapsed, setIsSidebarCollapsed]);
 
   const handleParamChange = (key, val) => {
     const stringKeys = [
@@ -1123,7 +1254,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                         <ChevronDown size={12} />
                       </button>
                     </div>
-                    <Info size={18} /> Khu vực nhập công thức
+                    <Info size={18} /> Công thức & Tích phân
                   </div>
                   <span style={{ display: 'inline-flex', alignItems: 'center', opacity: 0.8, cursor: 'pointer' }} onClick={() => setIsParserCardVisible(!isParserCardVisible)}>
                     {isParserCardVisible ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -2326,7 +2457,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                         <ChevronDown size={12} />
                       </button>
                     </div>
-                    <Sliders size={18} /> Tùy chỉnh Giới hạn Miền Quét
+                    <Sliders size={18} /> Giới hạn miền quét
                   </div>
                   <span style={{ display: 'inline-flex', alignItems: 'center', opacity: 0.8, cursor: 'pointer' }} onClick={() => setIsSlidersCardVisible(!isSlidersCardVisible)}>
                     {isSlidersCardVisible ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -2741,7 +2872,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
 
                     {type === 'custom' && (
                       <p style={{ fontSize: '11px', color: 'var(--text-secondary)', fontStyle: 'italic', textAlign: 'center', margin: '10px 0' }}>
-                        Toàn bộ cấu hình tích phân tự chọn được quản lý trực tiếp trong "Khu vực nhập công thức" ở trên.
+                        Toàn bộ cấu hình tích phân tự chọn được quản lý trực tiếp trong "Công thức & Tích phân" ở trên.
                       </p>
                     )}
                   </div>
@@ -2781,7 +2912,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                         <ChevronDown size={12} />
                       </button>
                     </div>
-                    <Calculator size={18} /> Công thức & Kết quả miền xét
+                    <Calculator size={18} /> Tính toán & Kết quả
                   </div>
                   <span style={{ display: 'inline-flex', alignItems: 'center', opacity: 0.8, cursor: 'pointer' }} onClick={() => setIsCalcsCardVisible(!isCalcsCardVisible)}>
                     {isCalcsCardVisible ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -2928,7 +3059,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                         <ChevronDown size={12} />
                       </button>
                     </div>
-                    <Calculator size={18} style={{ color: colors.simplex }} /> Công thức Dirichlet
+                    <Calculator size={18} style={{ color: colors.simplex }} /> Tích phân Dirichlet
                   </div>
                   <span style={{ display: 'inline-flex', alignItems: 'center', opacity: 0.8, cursor: 'pointer' }} onClick={() => setIsDirichletCardVisible(!isDirichletCardVisible)}>
                     {isDirichletCardVisible ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -2998,7 +3129,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                       </button>
                     </div>
                     <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }} onClick={() => setIsHistoryVisible(!isHistoryVisible)}>
-                      <History size={18} /> Lịch sử
+                      <History size={18} /> Lịch sử cấu hình
                       <span style={{ display: 'inline-flex', alignItems: 'center', opacity: 0.8 }}>
                         {isHistoryVisible ? <Eye size={14} /> : <EyeOff size={14} />}
                       </span>
@@ -3110,6 +3241,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
           setRenderMode={setRenderMode}
           particleCount={particleCount}
           setParticleCount={setParticleCount}
+          shortcutMap={shortcutMap}
         />
         
         {/* Bottom-left vertical premium stack (Zoom vertical slider + Coordinates Cycle + Lock + Reset) without labels */}
@@ -3472,7 +3604,155 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
               <span>{isLocked ? "Góc nhìn đang khóa. Bấm nút khóa để mở xoay tự do." : "Trượt chuột để xoay. Cuộn chuột hoặc dùng thanh trượt zoom để phóng to/thu nhỏ."}</span>
             </span>
           )}
+
+          <button
+            onClick={() => setShowShortcuts(!showShortcuts)}
+            title={showShortcuts ? "Ẩn danh sách phím tắt" : "Hiện danh sách phím tắt nhanh (X, Y, Z, C, M, G, S, W, P, L, 1-4)"}
+            style={{
+              background: showShortcuts ? 'var(--accent-cyan)' : 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid ' + (showShortcuts ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.1)'),
+              padding: '2px 6px',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              color: showShortcuts ? '#000' : '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              transition: 'all 0.2s',
+              fontSize: '10px',
+              fontWeight: 'bold',
+              pointerEvents: 'auto'
+            }}
+          >
+            <Keyboard size={13} />
+            <span>Phím tắt</span>
+          </button>
         </div>
+
+        {showShortcuts && (
+          <div 
+            className="shortcuts-hud glass-card"
+            style={{
+              position: 'absolute',
+              bottom: '70px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 100,
+              padding: '12px 16px',
+              borderRadius: '12px',
+              background: 'rgba(10, 11, 16, 0.95)',
+              backdropFilter: 'blur(12px)',
+              border: '1px solid rgba(255, 255, 255, 0.15)',
+              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+              width: '340px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              pointerEvents: 'auto'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '6px' }}>
+              <span style={{ fontWeight: 'bold', fontSize: '12px', color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Keyboard size={14} /> Phím tắt thao tác nhanh
+              </span>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <button
+                  onClick={() => setIsShortcutModalOpen(true)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--accent-cyan)',
+                    fontSize: '10px',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    padding: '2px 4px',
+                    fontWeight: 'bold'
+                  }}
+                  title="Cài đặt phím tắt tự chọn"
+                >
+                  Tùy chỉnh
+                </button>
+                <button 
+                  onClick={() => setShowShortcuts(false)}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0 }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px', fontSize: '11px', color: '#fff', maxHeight: '240px', overflowY: 'auto', paddingRight: '4px' }}>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: '#ef4444' }}>{(shortcutMap.toggleX || 'X').toUpperCase()}</span>
+              <span>Bật/Tắt Trục X</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: '#22c55e' }}>{(shortcutMap.toggleY || 'Y').toUpperCase()}</span>
+              <span>Bật/Tắt Trục Y</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: '#3b82f6' }}>{(shortcutMap.toggleZ || 'Z').toUpperCase()}</span>
+              <span>Bật/Tắt Trục Z</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleGridXY || 'G').toUpperCase()}</span>
+              <span>Bật/Tắt Lưới phẳng XY</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleGridXZ || 'J').toUpperCase()}</span>
+              <span>Bật/Tắt Lưới phẳng XZ</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleGridYZ || 'K').toUpperCase()}</span>
+              <span>Bật/Tắt Lưới phẳng YZ</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleCut || 'C').toUpperCase()}</span>
+              <span>Bật/Tắt Viền mặt cắt</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleMeridian || 'M').toUpperCase()}</span>
+              <span>Bật/Tắt Viền kinh tuyến</span>
+              
+              <div style={{ gridColumn: 'span 2' }}><hr className="divider" style={{ margin: '2px 0', opacity: 0.1 }} /></div>
+              
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-yellow)' }}>{(shortcutMap.toggleGuideR || 'U').toUpperCase()}</span>
+              <span>Bật/Tắt Gióng trục r</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-yellow)' }}>{(shortcutMap.toggleGuidePhi || 'I').toUpperCase()}</span>
+              <span>Bật/Tắt Gióng trục φ</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-yellow)' }}>{(shortcutMap.toggleGuideDelta || 'O').toUpperCase()}</span>
+              <span>Bật/Tắt Gióng trục θ/z</span>
+
+              <div style={{ gridColumn: 'span 2' }}><hr className="divider" style={{ margin: '2px 0', opacity: 0.1 }} /></div>
+
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>
+                {(shortcutMap.modeSolid || 'S').toUpperCase()} / {(shortcutMap.modeWireframe || 'W').toUpperCase()} / {(shortcutMap.modeParticles || 'P').toUpperCase()}
+              </span>
+              <span>Vẽ: Đặc / Khung dây / Hạt</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleLock || 'L').toUpperCase()}</span>
+              <span>Khóa / Mở xoay góc nhìn</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>
+                {(shortcutMap.viewIso || '1').toUpperCase()}..{(shortcutMap.viewTop || '4').toUpperCase()}
+              </span>
+              <span>Góc nhìn: Iso / Trước / Bên / Trên</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>
+                {(shortcutMap.zoomIn || '=').toUpperCase()} / {(shortcutMap.zoomOut || '-').toUpperCase()}
+              </span>
+              <span>Phóng to / Thu nhỏ góc nhìn</span>
+
+              <div style={{ gridColumn: 'span 2' }}><hr className="divider" style={{ margin: '2px 0', opacity: 0.1 }} /></div>
+
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleComparison || 'V').toUpperCase()}</span>
+              <span>Bật/Tắt So sánh hệ tọa độ</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleLegend || 'N').toUpperCase()}</span>
+              <span>Bật/Tắt Chú giải hệ trục</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleBottomLeft || 'E').toUpperCase()}</span>
+              <span>Bật/Tắt Bảng điều khiển góc trái</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start', color: 'var(--accent-cyan)' }}>{(shortcutMap.toggleSidebar || 'B').toUpperCase()}</span>
+              <span>Bật/Tắt Thu gọn Sidebar</span>
+
+              
+              {/* Card toggle keys */}
+              <div style={{ gridColumn: 'span 2' }}><hr className="divider" style={{ margin: '4px 0', opacity: 0.15 }} /></div>
+              
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleFormulaCard || 'F').toUpperCase()}</span>
+              <span>Bật/Tắt thẻ Công thức & Tích phân</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleSlidersCard || 'T').toUpperCase()}</span>
+              <span>Bật/Tắt thẻ Giới hạn miền quét</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleCalculationsCard || 'R').toUpperCase()}</span>
+              <span>Bật/Tắt thẻ Tính toán & Kết quả</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleDirichletCard || 'D').toUpperCase()}</span>
+              <span>Bật/Tắt thẻ Tích phân Dirichlet</span>
+              <span style={{ fontFamily: 'monospace', background: 'rgba(255,255,255,0.15)', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold', justifySelf: 'start' }}>{(shortcutMap.toggleHistoryCard || 'H').toUpperCase()}</span>
+              <span>Bật/Tắt thẻ Lịch sử cấu hình</span>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Save Configuration Popup Modal (Header, Body, Footer with premium glassmorphic visual layout) */}
@@ -3673,6 +3953,200 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
             <footer className="modal-footer">
               <button className="btn-secondary" onClick={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}>Hủy bỏ</button>
               <button className="btn-primary" style={{ background: 'linear-gradient(135deg, var(--accent-red), #b91c1c)' }} onClick={confirmModal.onConfirm}>Đồng ý</button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Customization Modal */}
+      {isShortcutModalOpen && (
+        <div className="modal-backdrop" style={{ zIndex: 200 }}>
+          <div className="modal-container glass-card" style={{ maxWidth: '600px', width: '95%' }}>
+            <header className="modal-header">
+              <div className="modal-title-group">
+                <Keyboard className="modal-logo-icon" size={18} />
+                <h3>Cấu hình phím tắt thao tác</h3>
+              </div>
+              <button className="btn-close-modal" onClick={() => { setIsShortcutModalOpen(false); setActiveListeningAction(null); }}>
+                <X size={18} />
+              </button>
+            </header>
+            
+            <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <p style={{ margin: 0, fontSize: '12px', opacity: 0.85, color: 'var(--text-secondary)' }}>
+                Click chọn nút phím bấm của thao tác mong muốn rồi ấn phím bất kỳ trên bàn phím của bạn để thiết lập gán phím tắt mới.
+              </p>
+              
+              {/* Category: Hệ trục & Lưới */}
+              <div>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--accent-cyan)', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>Hệ trục & Lưới phẳng</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px', alignItems: 'center' }}>
+                  {[
+                    { key: 'toggleX', label: 'Bật/Tắt Trục X' },
+                    { key: 'toggleY', label: 'Bật/Tắt Trục Y' },
+                    { key: 'toggleZ', label: 'Bật/Tắt Trục Z' },
+                    { key: 'toggleGridXY', label: 'Bật/Tắt Lưới phẳng XY' },
+                    { key: 'toggleGridXZ', label: 'Bật/Tắt Lưới phẳng XZ' },
+                    { key: 'toggleGridYZ', label: 'Bật/Tắt Lưới phẳng YZ' }
+                  ].map(item => (
+                    <React.Fragment key={item.key}>
+                      <span style={{ fontSize: '12px' }}>{item.label}</span>
+                      <button 
+                        onClick={() => setActiveListeningAction(item.key)}
+                        style={{
+                          background: activeListeningAction === item.key ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.06)',
+                          color: activeListeningAction === item.key ? '#000' : '#fff',
+                          border: '1px solid ' + (activeListeningAction === item.key ? 'var(--accent-cyan)' : 'var(--glass-border)'),
+                          padding: '4px 12px',
+                          borderRadius: '6px',
+                          fontFamily: 'monospace',
+                          fontWeight: 'bold',
+                          cursor: 'pointer',
+                          minWidth: '100px',
+                          textAlign: 'center'
+                        }}
+                      >
+                        {activeListeningAction === item.key ? 'Ấn phím...' : (shortcutMap[item.key] || '').toUpperCase()}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+
+              <hr className="divider" style={{ margin: 0, opacity: 0.1 }} />
+
+              {/* Category: Trực quan hóa */}
+              <div>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--accent-cyan)', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>Trực quan hóa khối quét & Gióng trục</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px', alignItems: 'center' }}>
+                  {[
+                    { key: 'toggleCut', label: 'Bật/Tắt Viền mặt cắt' },
+                    { key: 'toggleMeridian', label: 'Bật/Tắt Viền kinh tuyến' },
+                    { key: 'toggleGuideR', label: 'Bật/Tắt Chỉ số gióng r' },
+                    { key: 'toggleGuidePhi', label: 'Bật/Tắt Chỉ số gióng φ (Góc phương vị)' },
+                    { key: 'toggleGuideDelta', label: 'Bật/Tắt Chỉ số gióng θ/z (Thiên đỉnh/Chiều cao)' },
+                    { key: 'modeSolid', label: 'Chuyển sang Khối đặc (Solid)' },
+                    { key: 'modeWireframe', label: 'Chuyển sang Khung dây (Wireframe)' },
+                    { key: 'modeParticles', label: 'Chuyển sang Dạng hạt (Particles)' }
+                  ].map(item => (
+                    <React.Fragment key={item.key}>
+                      <span style={{ fontSize: '12px' }}>{item.label}</span>
+                      <button 
+                        onClick={() => setActiveListeningAction(item.key)}
+                        style={{
+                          background: activeListeningAction === item.key ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.06)',
+                          color: activeListeningAction === item.key ? '#000' : '#fff',
+                          border: '1px solid ' + (activeListeningAction === item.key ? 'var(--accent-cyan)' : 'var(--glass-border)'),
+                          padding: '4px 12px',
+                          borderRadius: '6px',
+                          fontFamily: 'monospace',
+                          fontWeight: 'bold',
+                          cursor: 'pointer',
+                          minWidth: '100px',
+                          textAlign: 'center'
+                        }}
+                      >
+                        {activeListeningAction === item.key ? 'Ấn phím...' : (shortcutMap[item.key] || '').toUpperCase()}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+
+              <hr className="divider" style={{ margin: 0, opacity: 0.1 }} />
+
+              {/* Category: Camera & Zoom */}
+              <div>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--accent-cyan)', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>Góc nhìn & Thu phóng (Photoshop)</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px', alignItems: 'center' }}>
+                  {[
+                    { key: 'toggleLock', label: 'Khóa / Mở xoay tự do camera' },
+                    { key: 'zoomIn', label: 'Phóng to thu phóng (Zoom In)' },
+                    { key: 'zoomOut', label: 'Thu nhỏ thu phóng (Zoom Out)' },
+                    { key: 'viewIso', label: 'Góc nhìn Iso (3D)' },
+                    { key: 'viewFront', label: 'Góc nhìn Trước (Z)' },
+                    { key: 'viewSide', label: 'Góc nhìn Bên (X)' },
+                    { key: 'viewTop', label: 'Góc nhìn Trên (Y)' }
+                  ].map(item => (
+                    <React.Fragment key={item.key}>
+                      <span style={{ fontSize: '12px' }}>{item.label}</span>
+                      <button 
+                        onClick={() => setActiveListeningAction(item.key)}
+                        style={{
+                          background: activeListeningAction === item.key ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.06)',
+                          color: activeListeningAction === item.key ? '#000' : '#fff',
+                          border: '1px solid ' + (activeListeningAction === item.key ? 'var(--accent-cyan)' : 'var(--glass-border)'),
+                          padding: '4px 12px',
+                          borderRadius: '6px',
+                          fontFamily: 'monospace',
+                          fontWeight: 'bold',
+                          cursor: 'pointer',
+                          minWidth: '100px',
+                          textAlign: 'center'
+                        }}
+                      >
+                        {activeListeningAction === item.key ? 'Ấn phím...' : (shortcutMap[item.key] || '').toUpperCase()}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+
+              <hr className="divider" style={{ margin: 0, opacity: 0.1 }} />
+
+              {/* Category: Sidebar cards & UI overlays */}
+              <div>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--accent-cyan)', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>Ẩn/Hiện thẻ nội dung & Khung giao diện</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 16px', alignItems: 'center' }}>
+                  {[
+                    { key: 'toggleFormulaCard', label: 'Bật/Tắt Thẻ Công thức & Tích phân' },
+                    { key: 'toggleSlidersCard', label: 'Bật/Tắt Thẻ Giới hạn miền quét' },
+                    { key: 'toggleCalculationsCard', label: 'Bật/Tắt Thẻ Tính toán & Kết quả' },
+                    { key: 'toggleDirichletCard', label: 'Bật/Tắt Thẻ Tích phân Dirichlet' },
+                    { key: 'toggleHistoryCard', label: 'Bật/Tắt Thẻ Lịch sử cấu hình' },
+                    { key: 'toggleComparison', label: 'Bật/Tắt Thẻ So sánh hệ tọa độ' },
+                    { key: 'toggleLegend', label: 'Bật/Tắt Chú giải hệ trục' },
+                    { key: 'toggleBottomLeft', label: 'Bật/Tắt Bảng điều khiển góc trái (Zoom/Reset)' },
+                    { key: 'toggleSidebar', label: 'Bật/Tắt Thu gọn Sidebar bên trái' }
+                  ].map(item => (
+                    <React.Fragment key={item.key}>
+                      <span style={{ fontSize: '12px' }}>{item.label}</span>
+                      <button 
+                        onClick={() => setActiveListeningAction(item.key)}
+                        style={{
+                          background: activeListeningAction === item.key ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.06)',
+                          color: activeListeningAction === item.key ? '#000' : '#fff',
+                          border: '1px solid ' + (activeListeningAction === item.key ? 'var(--accent-cyan)' : 'var(--glass-border)'),
+                          padding: '4px 12px',
+                          borderRadius: '6px',
+                          fontFamily: 'monospace',
+                          fontWeight: 'bold',
+                          cursor: 'pointer',
+                          minWidth: '100px',
+                          textAlign: 'center'
+                        }}
+                      >
+                        {activeListeningAction === item.key ? 'Ấn phím...' : (shortcutMap[item.key] || '').toUpperCase()}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+            
+            <footer className="modal-footer">
+              <button 
+                className="btn-secondary" 
+                onClick={() => {
+                  setShortcutMap(defaultShortcuts);
+                  localStorage.setItem('custom_shortcut_map', JSON.stringify(defaultShortcuts));
+                  setActiveListeningAction(null);
+                }}
+              >
+                Mặc định
+              </button>
+              <button className="btn-primary" onClick={() => setIsShortcutModalOpen(false)}>Hoàn tất</button>
             </footer>
           </div>
         </div>
