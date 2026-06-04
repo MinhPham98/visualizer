@@ -106,6 +106,8 @@ const defaultColors = {
   simplex: '#eab308',
   custom: '#10b981',
   innerCore: '#22c55e',
+  meridianGrid: 'inherit',
+  cutEdges: 'inherit',
   rMinColor: '#22c55e',
   rMaxColor: '#3b82f6',
   phiMinColor: '#fbbf24',
@@ -144,8 +146,26 @@ const rgbStringToHex = (rgbStr) => {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 };
 
-const ColorPickerItem = ({ label, colorKey, colors, handleColorChange, isActive, onToggle }) => {
-  const hexValue = colors[colorKey] || '#ffffff';
+const setCookie = (name, value, days = 365) => {
+  const date = new Date();
+  date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
+  const expires = "; expires=" + date.toUTCString();
+  document.cookie = name + "=" + encodeURIComponent(value || "") + expires + "; path=/; SameSite=Lax";
+};
+
+const getCookie = (name) => {
+  const nameEQ = name + "=";
+  const ca = document.cookie.split(';');
+  for (let i = 0; i < ca.length; i++) {
+    let c = ca[i];
+    while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+    if (c.indexOf(nameEQ) === 0) return decodeURIComponent(c.substring(nameEQ.length, c.length));
+  }
+  return null;
+};
+
+const ColorPickerItem = ({ label, colorKey, colors, handleColorChange, isActive, onToggle, fallbackColor }) => {
+  const hexValue = colors[colorKey] && colors[colorKey] !== 'inherit' ? colors[colorKey] : (fallbackColor || '#ffffff');
   return (
     <div 
       className="input-field-group" 
@@ -347,15 +367,30 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   // Mathematical handbook overlays
   const [isHandbookOpen, setIsHandbookOpen] = useState(false);
   const [handbookTab, setHandbookTab] = useState('dimension'); // 'dimension' | 'curves' | 'formulas'
-  const [showQuickKeys, setShowQuickKeys] = useState(true);
-  const [quickKeysList, setQuickKeysList] = useState(['.', 'x', 'y', 'z', '(', ')', '∫', '∬', '∭', 'dx', 'dy', 'dz', 'dt', 'du', 'dv']);
+  const [showQuickKeys, setShowQuickKeys] = useState(() => {
+    const cached = localStorage.getItem('show_quick_keys');
+    return cached !== null ? JSON.parse(cached) : true;
+  });
+  const [quickKeysList, setQuickKeysList] = useState(() => {
+    const cached = localStorage.getItem('quick_keys_list');
+    return cached ? JSON.parse(cached) : ['.', 'x', 'y', 'z', '(', ')', '∫', '∬', '∭', 'dx', 'dy', 'dz', 'dt', 'du', 'dv'];
+  });
   const [isCustomizingKeys, setIsCustomizingKeys] = useState(false);
   const [custTab, setCustTab] = useState('basic');
 
+  const cleanIntegrandString = (str) => {
+    if (!str) return '';
+    let res = String(str).trim();
+    const diffRegex = /(?<=^|[^a-zA-Z]|[xyzuvtsS])\s*\*?\s*d[xyzuvtsS]\b/gi;
+    res = res.replace(diffRegex, '').trim();
+    res = res.replace(/[\+\-\*\/]\s*$/g, '').trim();
+    return res;
+  };
+
   const toLatexFormula = (expr) => {
     if (!expr) return '';
-    let res = String(expr);
-    res = res.replace(/\*/g, '');
+    let res = cleanIntegrandString(expr);
+    res = res.replace(/\*/g, ' \\cdot ');
     res = res.replace(/pi/g, '\\pi');
     res = res.replace(/sqrt\(([^)]+)\)/g, '\\sqrt{$1}');
     res = res.replace(/integrate\(([^)]+)\)/g, '\\int $1');
@@ -541,12 +576,20 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
       if (savedInequality) setInequality(savedInequality);
     }
 
-    const cachedColors = localStorage.getItem('integration_colors');
+    let cachedColors = localStorage.getItem('integration_colors');
+    if (!cachedColors) {
+      cachedColors = getCookie('integration_colors');
+    }
     if (cachedColors) {
-      setColors(prev => ({
-        ...prev,
-        ...JSON.parse(cachedColors)
-      }));
+      try {
+        const parsed = JSON.parse(cachedColors);
+        setColors(prev => ({
+          ...prev,
+          ...parsed
+        }));
+      } catch (e) {
+        console.error(e);
+      }
     }
   }, []);
 
@@ -562,8 +605,19 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
 
   // Cache customized colors
   useEffect(() => {
-    localStorage.setItem('integration_colors', JSON.stringify(colors));
+    const colorsStr = JSON.stringify(colors);
+    localStorage.setItem('integration_colors', colorsStr);
+    setCookie('integration_colors', colorsStr, 365);
   }, [colors]);
+
+  // Cache customized quick keys list and visibility state
+  useEffect(() => {
+    localStorage.setItem('show_quick_keys', JSON.stringify(showQuickKeys));
+  }, [showQuickKeys]);
+
+  useEffect(() => {
+    localStorage.setItem('quick_keys_list', JSON.stringify(quickKeysList));
+  }, [quickKeysList]);
 
   const handleParamChange = (key, val) => {
     const stringKeys = [
@@ -743,7 +797,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
 
         if (iType === 'single') {
           metric = 'Tích phân Đơn (I)';
-          const f = mathjsParse(params.singleIntegrand || 'sin(x)').compile();
+          const f = mathjsParse(cleanIntegrandString(params.singleIntegrand || 'sin(x)')).compile();
           const xMin = parseFloat(mathjsParse(params.singleXMin || '0').evaluate());
           const xMax = parseFloat(mathjsParse(params.singleXMax || 'pi').evaluate());
           if (!isNaN(xMin) && !isNaN(xMax) && xMin < xMax) {
@@ -758,7 +812,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
           }
         } else if (iType === 'double') {
           metric = 'Tích phân Kép (I)';
-          const f = mathjsParse(params.integrand || '1').compile();
+          const f = mathjsParse(cleanIntegrandString(params.integrand || '1')).compile();
           const y1 = mathjsParse(params.y1 || '0').compile();
           const y2 = mathjsParse(params.y2 || '1').compile();
           const xMin = parseFloat(mathjsParse(String(params.xMin !== undefined && params.xMin !== '' ? params.xMin : -2)).evaluate());
@@ -783,7 +837,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
           }
         } else if (iType === 'triple') {
           metric = 'Tích phân Bội 3 (I)';
-          const f = mathjsParse(params.integrand || '1').compile();
+          const f = mathjsParse(cleanIntegrandString(params.integrand || '1')).compile();
           const y1 = mathjsParse(params.y1 || '0').compile();
           const y2 = mathjsParse(params.y2 || '1').compile();
           const z1 = mathjsParse(params.z1 || '0').compile();
@@ -989,6 +1043,10 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
   }, [inequality]);
 
   const calcInfo = calculateResult();
+
+  const activeSweepColor = colors 
+    ? (type === 'polar' ? colors.polar : type === 'cylindrical' ? colors.cylindrical : type === 'spherical' ? colors.spherical : type === 'custom' ? colors.custom : colors.simplex)
+    : (type === 'polar' ? '#06b6d4' : type === 'cylindrical' ? '#a855f7' : type === 'spherical' ? '#f97316' : type === 'custom' ? '#10b981' : '#eab308');
 
   return (
     <div className="app-layout">
@@ -2149,9 +2207,9 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                                 if (params.integrationType === 'single') {
                                   return `\\int_{${toL(params.singleXMin)}}^{${toL(params.singleXMax)}} ${toL(params.singleIntegrand)} \\, dx`;
                                 } else if (params.integrationType === 'double') {
-                                  return `\\int_{${toL(params.xMin)}}^{${toL(params.xMax)}} dx \\int_{${toL(params.y1)}}^{${toL(params.y2)}} ${toL(params.integrand)} \\, dy`;
+                                  return `\\int_{${toL(params.xMin)}}^{${toL(params.xMax)}} \\int_{${toL(params.y1)}}^{${toL(params.y2)}} ${toL(params.integrand)} \\, dx\\, dy`;
                                 } else if (params.integrationType === 'triple') {
-                                  return `\\int_{${toL(params.xMin)}}^{${toL(params.xMax)}} dx \\int_{${toL(params.y1)}}^{${toL(params.y2)}} dy \\int_{${toL(params.z1)}}^{${toL(params.z2)}} ${toL(params.integrand)} \\, dz`;
+                                  return `\\int_{${toL(params.xMin)}}^{${toL(params.xMax)}} \\int_{${toL(params.y1)}}^{${toL(params.y2)}} \\int_{${toL(params.z1)}}^{${toL(params.z2)}} ${toL(params.integrand)} \\, dx\\, dy\\, dz`;
                                 } else if (params.integrationType === 'line') {
                                   if (params.lineType === 'scalar') {
                                     return `\\int_{${toL(params.tMin)}}^{${toL(params.tMax)}} f(${toL(params.lineX)}, ${toL(params.lineY)}, ${toL(params.lineZ)}) \\, ds`;
@@ -2807,10 +2865,10 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
                             <Latex math={(() => {
                               const iType = params.integrationType || 'double';
                               if (iType === 'single') return `\\int_{${params.singleXMin || '0'}}^{${params.singleXMax || 'pi'}} \\! f(x)\\,dx`;
-                              if (iType === 'double') return `\\int_{${params.xMin || '-2'}}^{${params.xMax || '2'}} \\! dx \\int_{${params.y1 || '0'}}^{${params.y2 || '1'}} \\! f(x,y)\\,dy`;
-                              if (iType === 'triple') return `\\int_{${params.xMin || '-2'}}^{${params.xMax || '2'}} \\! dx \\int_{${params.y1 || '0'}}^{${params.y2 || '1'}} \\! dy \\int_{${params.z1 || '0'}}^{${params.z2 || '1'}} \\! f(x,y,z)\\,dz`;
+                              if (iType === 'double') return `\\int_{${params.xMin || '-2'}}^{${params.xMax || '2'}} \\int_{${params.y1 || '0'}}^{${params.y2 || '1'}} \\! f(x,y)\\,dx\\,dy`;
+                              if (iType === 'triple') return `\\int_{${params.xMin || '-2'}}^{${params.xMax || '2'}} \\int_{${params.y1 || '0'}}^{${params.y2 || '1'}} \\int_{${params.z1 || '0'}}^{${params.z2 || '1'}} \\! f(x,y,z)\\,dx\\,dy\\,dz`;
                               if (iType === 'line') return `\\int_{${params.tMin || '0'}}^{${params.tMax || '2*pi'}} \\! (${params.lineType === 'vector' ? 'P x\' + Q y\' + R z\'' : '\\|\\mathbf{r}\'(t)\\|'})\\,dt`;
-                              return `\\int_{${params.uMin || '0'}}^{${params.uMax || '2'}} \\! du \\int_{${params.vMin || '0'}}^{${params.vMax || '2*pi'}} \\! (\\text{tích phân mặt})\\,dv`;
+                              return `\\int_{${params.uMin || '0'}}^{${params.uMax || '2'}} \\int_{${params.vMin || '0'}}^{${params.vMax || '2*pi'}} \\! (\\text{tích phân mặt})\\,du\\,dv`;
                             })()} block={true} />
                           </div>
                         </div>
@@ -3227,7 +3285,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
         </div>
 
         {/* Comparison Table (Top-Left Parallel Table) */}
-        <div className="comparison-overlay" style={{ left: isSidebarCollapsed ? '70px' : '20px', width: isComparisonCollapsed ? '160px' : '280px', transition: 'all 0.3s ease-in-out', zIndex: 90 }}>
+        <div className="comparison-overlay" style={{ left: isSidebarCollapsed ? '70px' : '20px', width: isComparisonCollapsed ? '160px' : '280px', transition: 'all 0.3s ease-in-out', zIndex: 110 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isComparisonCollapsed ? '0' : '8px' }}>
             <div className="legend-title" style={{ margin: 0 }}>So sánh hệ tọa độ</div>
             <button 
@@ -3303,7 +3361,7 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
         </div>
 
         {/* Help & Axis Legend Overlays with settings button */}
-        <div className="legend-overlay" style={{ width: isLegendCollapsed ? '160px' : '220px', transition: 'all 0.3s ease-in-out', zIndex: 90 }}>
+        <div className="legend-overlay" style={{ width: isLegendCollapsed ? '160px' : '220px', transition: 'all 0.3s ease-in-out', zIndex: 110 }}>
           <div className="legend-title-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isLegendCollapsed ? '0' : '8px' }}>
             <div className="legend-title" style={{ marginBottom: 0 }}>Chú giải hệ trục</div>
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -3562,6 +3620,13 @@ function TichPhanDaBien({ navigate, theme, toggleTheme }) {
               <ColorPickerItem label="Tọa độ Trụ (3D)" colorKey="cylindrical" colors={colors} handleColorChange={handleColorChange} isActive={activeColorKey === 'cylindrical'} onToggle={() => setActiveColorKey(activeColorKey === 'cylindrical' ? null : 'cylindrical')} />
               <ColorPickerItem label="Tọa độ Cầu (3D)" colorKey="spherical" colors={colors} handleColorChange={handleColorChange} isActive={activeColorKey === 'spherical'} onToggle={() => setActiveColorKey(activeColorKey === 'spherical' ? null : 'spherical')} />
               <ColorPickerItem label="Tứ diện Dirichlet" colorKey="simplex" colors={colors} handleColorChange={handleColorChange} isActive={activeColorKey === 'simplex'} onToggle={() => setActiveColorKey(activeColorKey === 'simplex' ? null : 'simplex')} />
+              
+              <div className="input-field-group" style={{ gridColumn: 'span 4' }}>
+                <hr className="divider" style={{ margin: '4px 0' }} />
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Đường lưới & Cạnh viền</span>
+              </div>
+              <ColorPickerItem label="Viền Mặt Cắt" colorKey="cutEdges" colors={colors} handleColorChange={handleColorChange} isActive={activeColorKey === 'cutEdges'} onToggle={() => setActiveColorKey(activeColorKey === 'cutEdges' ? null : 'cutEdges')} fallbackColor={activeSweepColor} />
+              <ColorPickerItem label="Lưới Kinh Vĩ Tuyến" colorKey="meridianGrid" colors={colors} handleColorChange={handleColorChange} isActive={activeColorKey === 'meridianGrid'} onToggle={() => setActiveColorKey(activeColorKey === 'meridianGrid' ? null : 'meridianGrid')} fallbackColor={activeSweepColor} />
               
               <div className="input-field-group" style={{ gridColumn: 'span 4' }}>
                 <hr className="divider" style={{ margin: '4px 0' }} />

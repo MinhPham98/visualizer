@@ -643,7 +643,7 @@ body {
   border-radius: 8px;
   box-shadow: var(--shadow-lg);
   width: 180px;
-  z-index: 5;
+  z-index: 110;
 }
 
 .legend-title {
@@ -856,7 +856,7 @@ body {
   padding: 12px;
   box-shadow: var(--shadow-lg);
   width: 240px;
-  z-index: 5;
+  z-index: 110;
 }
 
 .preset-buttons {

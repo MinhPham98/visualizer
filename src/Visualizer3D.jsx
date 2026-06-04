@@ -338,8 +338,11 @@ const SweepParticles = ({ type, params, color, particleCount = 3000 }) => {
         return new Float32Array(0);
       }
 
-      const xMin = parseFloat(params.xMin !== undefined ? params.xMin : 0);
-      const xMax = parseFloat(params.xMax !== undefined ? params.xMax : 1);
+      let xMin = parseFloat(params.xMin !== undefined && params.xMin !== '' ? params.xMin : 0);
+      let xMax = parseFloat(params.xMax !== undefined && params.xMax !== '' ? params.xMax : 1);
+      if (isNaN(xMin)) xMin = 0;
+      if (isNaN(xMax)) xMax = 1;
+      if (xMin >= xMax) return new Float32Array(0);
 
       for (let i = 0; i < count; i++) {
         const x = xMin + Math.random() * (xMax - xMin);
@@ -442,7 +445,7 @@ const SweepParticles = ({ type, params, color, particleCount = 3000 }) => {
   );
 };
 
-const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions, particleCount }) => {
+const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions, particleCount, showCutEdges, showMeridianEdges }) => {
   const { a, b, c, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax } = params;
 
   const geometry = useMemo(() => {
@@ -466,6 +469,26 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
     }
   }, [type, params, meshDivisions]);
 
+  const shellGeometry = useMemo(() => {
+    const divs = meshDivisions || 16;
+    if (type === 'cylindrical') {
+      return createCylindricalGeometry(rMin, rMax, phiMin, phiMax, zMin, zMax, divs, 1, true);
+    } else if (type === 'spherical') {
+      return createSphericalGeometry(rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, divs, divs, true);
+    }
+    return geometry;
+  }, [type, params, meshDivisions, geometry]);
+
+  const cutGeometry = useMemo(() => {
+    const divs = meshDivisions || 16;
+    if (type === 'cylindrical') {
+      return createCylindricalGeometry(rMin, rMax, phiMin, phiMax, zMin, zMax, divs, 1, false, true);
+    } else if (type === 'spherical') {
+      return createSphericalGeometry(rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, divs, divs, false, true);
+    }
+    return geometry;
+  }, [type, params, meshDivisions, geometry]);
+
   // Excluded inner core region geometry (from r=0 to r=rMin)
   const innerGeometry = useMemo(() => {
     if (rMin <= 0 || type === 'simplex' || type === 'custom') return null;
@@ -479,54 +502,327 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
     }
   }, [type, rMin, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, meshDivisions]);
 
+  const customLinePaths = useMemo(() => {
+    if (type !== 'polar' && type !== 'cylindrical' && type !== 'spherical') return [];
+
+    const paths = [];
+    const divs = meshDivisions || 16;
+
+    const phiMinRad = (phiMin * Math.PI) / 180;
+    const phiMaxRad = (phiMax * Math.PI) / 180;
+    const deltaPhi = phiMaxRad - phiMinRad;
+
+    if (type === 'spherical') {
+      const thetaMinRad = (thetaMin * Math.PI) / 180;
+      const thetaMaxRad = (thetaMax * Math.PI) / 180;
+      const deltaTheta = thetaMaxRad - thetaMinRad;
+
+      // Meridians (constant phi, thetaMin -> thetaMax)
+      for (let p = 0; p <= divs; p++) {
+        const phi = phiMinRad + (p / divs) * deltaPhi;
+        const cosPhi = Math.cos(phi);
+        const sinPhi = Math.sin(phi);
+
+        const ptsOut = [];
+        const ptsIn = [];
+        const samples = 32;
+
+        for (let t = 0; t <= samples; t++) {
+          const theta = thetaMinRad + (t / samples) * deltaTheta;
+          const sinTheta = Math.sin(theta);
+          const cosTheta = Math.cos(theta);
+
+          ptsOut.push(new THREE.Vector3(rMax * sinTheta * cosPhi, rMax * sinTheta * sinPhi, rMax * cosTheta));
+          if (rMin > 0) {
+            ptsIn.push(new THREE.Vector3(rMin * sinTheta * cosPhi, rMin * sinTheta * sinPhi, rMin * cosTheta));
+          }
+        }
+        paths.push(ptsOut);
+        if (rMin > 0) paths.push(ptsIn);
+      }
+
+      // Parallels (constant theta, phiMin -> phiMax)
+      for (let t = 0; t <= divs; t++) {
+        const theta = thetaMinRad + (t / divs) * deltaTheta;
+        const sinTheta = Math.sin(theta);
+        const cosTheta = Math.cos(theta);
+
+        if (Math.abs(sinTheta) < 1e-4) continue; // Skip exact poles to avoid degenerate shapes
+
+        const ptsOut = [];
+        const ptsIn = [];
+        const samples = 64;
+
+        for (let p = 0; p <= samples; p++) {
+          const phi = phiMinRad + (p / samples) * deltaPhi;
+          const cosPhi = Math.cos(phi);
+          const sinPhi = Math.sin(phi);
+
+          ptsOut.push(new THREE.Vector3(rMax * sinTheta * cosPhi, rMax * sinTheta * sinPhi, rMax * cosTheta));
+          if (rMin > 0) {
+            ptsIn.push(new THREE.Vector3(rMin * sinTheta * cosPhi, rMin * sinTheta * sinPhi, rMin * cosTheta));
+          }
+        }
+        paths.push(ptsOut);
+        if (rMin > 0) paths.push(ptsIn);
+      }
+    } else if (type === 'cylindrical') {
+      const zRange = zMax - zMin;
+
+      // Verticals (constant phi)
+      for (let p = 0; p <= divs; p++) {
+        const phi = phiMinRad + (p / divs) * deltaPhi;
+        const cosPhi = Math.cos(phi);
+        const sinPhi = Math.sin(phi);
+
+        paths.push([
+          new THREE.Vector3(rMax * cosPhi, rMax * sinPhi, zMin),
+          new THREE.Vector3(rMax * cosPhi, rMax * sinPhi, zMax)
+        ]);
+
+        if (rMin > 0) {
+          paths.push([
+            new THREE.Vector3(rMin * cosPhi, rMin * sinPhi, zMin),
+            new THREE.Vector3(rMin * cosPhi, rMin * sinPhi, zMax)
+          ]);
+        }
+      }
+
+      // Horizontals (constant z)
+      for (let zIdx = 0; zIdx <= divs; zIdx++) {
+        const z = zMin + (zIdx / divs) * zRange;
+        const ptsOut = [];
+        const ptsIn = [];
+        const samples = 64;
+
+        for (let p = 0; p <= samples; p++) {
+          const phi = phiMinRad + (p / samples) * deltaPhi;
+          const cosPhi = Math.cos(phi);
+          const sinPhi = Math.sin(phi);
+
+          ptsOut.push(new THREE.Vector3(rMax * cosPhi, rMax * sinPhi, z));
+          if (rMin > 0) {
+            ptsIn.push(new THREE.Vector3(rMin * cosPhi, rMin * sinPhi, z));
+          }
+        }
+        paths.push(ptsOut);
+        if (rMin > 0) paths.push(ptsIn);
+      }
+    } else if (type === 'polar') {
+      // Concentric circles
+      for (let rIdx = 0; rIdx <= divs; rIdx++) {
+        const r = rMin + (rIdx / divs) * (rMax - rMin);
+        if (r < 1e-4) continue;
+
+        const pts = [];
+        const samples = 64;
+        for (let p = 0; p <= samples; p++) {
+          const phi = phiMinRad + (p / samples) * deltaPhi;
+          pts.push(new THREE.Vector3(r * Math.cos(phi), r * Math.sin(phi), 0));
+        }
+        paths.push(pts);
+      }
+
+      // Radial lines
+      for (let p = 0; p <= divs; p++) {
+        const phi = phiMinRad + (p / divs) * deltaPhi;
+        paths.push([
+          new THREE.Vector3(rMin * Math.cos(phi), rMin * Math.sin(phi), 0),
+          new THREE.Vector3(rMax * Math.cos(phi), rMax * Math.sin(phi), 0)
+        ]);
+      }
+    }
+
+    return paths;
+  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, meshDivisions]);
+
+  const customCutLinePaths = useMemo(() => {
+    if (type !== 'polar' && type !== 'cylindrical' && type !== 'spherical') return [];
+
+    const paths = [];
+    const divs = meshDivisions || 16;
+    const phiMinRad = (phiMin * Math.PI) / 180;
+    const phiMaxRad = (phiMax * Math.PI) / 180;
+    const deltaPhi = phiMaxRad - phiMinRad;
+    const samples = 64;
+
+    const phiBounds = [phiMinRad, phiMaxRad];
+
+    if (type === 'spherical') {
+      const thetaMinRad = (thetaMin * Math.PI) / 180;
+      const thetaMaxRad = (thetaMax * Math.PI) / 180;
+      const deltaTheta = thetaMaxRad - thetaMinRad;
+
+      // 1. Grid on the flat side cut faces (at phiMin and phiMax)
+      for (const phi of phiBounds) {
+        // Concentric arcs inside the cut face (for each division of r from rMin to rMax)
+        for (let rIdx = 0; rIdx <= divs; rIdx++) {
+          const r = rMin + (rIdx / divs) * (rMax - rMin);
+          const pts = [];
+          for (let t = 0; t <= samples; t++) {
+            const theta = thetaMinRad + (t / samples) * deltaTheta;
+            pts.push(new THREE.Vector3(r * Math.sin(theta) * Math.cos(phi), r * Math.sin(theta) * Math.sin(phi), r * Math.cos(theta)));
+          }
+          paths.push(pts);
+        }
+
+        // Radial skeleton lines (for each division of theta from thetaMin to thetaMax)
+        for (let tIdx = 0; tIdx <= divs; tIdx++) {
+          const theta = thetaMinRad + (tIdx / divs) * deltaTheta;
+          const sinT = Math.sin(theta);
+          const cosT = Math.cos(theta);
+          paths.push([
+            new THREE.Vector3(rMin * sinT * Math.cos(phi), rMin * sinT * Math.sin(phi), rMin * cosT),
+            new THREE.Vector3(rMax * sinT * Math.cos(phi), rMax * sinT * Math.sin(phi), rMax * cosT)
+          ]);
+        }
+      }
+
+      // 2. Grid on the theta caps (conical surfaces at thetaMin and thetaMax)
+      const thetaBounds = [thetaMinRad, thetaMaxRad];
+      for (const theta of thetaBounds) {
+        if (Math.abs(Math.sin(theta)) < 1e-4) continue; // Skip exact poles
+
+        // Concentric arcs on the cap (for each division of r)
+        for (let rIdx = 0; rIdx <= divs; rIdx++) {
+          const r = rMin + (rIdx / divs) * (rMax - rMin);
+          const pts = [];
+          for (let p = 0; p <= samples; p++) {
+            const phi = phiMinRad + (p / samples) * deltaPhi;
+            pts.push(new THREE.Vector3(r * Math.sin(theta) * Math.cos(phi), r * Math.sin(theta) * Math.sin(phi), r * Math.cos(theta)));
+          }
+          paths.push(pts);
+        }
+
+        // Radial lines on the cap (for each division of phi)
+        for (let pIdx = 0; pIdx <= divs; pIdx++) {
+          const phi = phiMinRad + (pIdx / divs) * deltaPhi;
+          paths.push([
+            new THREE.Vector3(rMin * Math.sin(theta) * Math.cos(phi), rMin * Math.sin(theta) * Math.sin(phi), rMin * Math.cos(theta)),
+            new THREE.Vector3(rMax * Math.sin(theta) * Math.cos(phi), rMax * Math.sin(theta) * Math.sin(phi), rMax * Math.cos(theta))
+          ]);
+        }
+      }
+    } else if (type === 'cylindrical') {
+      const zBounds = [zMin, zMax];
+
+      // 1. Grid on the flat side cut faces (at phiMin and phiMax)
+      for (const phi of phiBounds) {
+        // Vertical grid lines (for each division of r)
+        for (let rIdx = 0; rIdx <= divs; rIdx++) {
+          const r = rMin + (rIdx / divs) * (rMax - rMin);
+          paths.push([
+            new THREE.Vector3(r * Math.cos(phi), r * Math.sin(phi), zMin),
+            new THREE.Vector3(r * Math.cos(phi), r * Math.sin(phi), zMax)
+          ]);
+        }
+        // Horizontal grid lines (for each division of z)
+        for (let zIdx = 0; zIdx <= divs; zIdx++) {
+          const z = zMin + (zIdx / divs) * (zMax - zMin);
+          paths.push([
+            new THREE.Vector3(rMin * Math.cos(phi), rMin * Math.sin(phi), z),
+            new THREE.Vector3(rMax * Math.cos(phi), rMax * Math.sin(phi), z)
+          ]);
+        }
+      }
+
+      // 2. Grid on the top/bottom caps (at zMin and zMax)
+      for (const z of zBounds) {
+        // Concentric arcs on cap (for each division of r)
+        for (let rIdx = 0; rIdx <= divs; rIdx++) {
+          const r = rMin + (rIdx / divs) * (rMax - rMin);
+          if (r < 1e-4) continue;
+          const pts = [];
+          for (let p = 0; p <= samples; p++) {
+            const phi = phiMinRad + (p / samples) * deltaPhi;
+            pts.push(new THREE.Vector3(r * Math.cos(phi), r * Math.sin(phi), z));
+          }
+          paths.push(pts);
+        }
+        // Radial lines on cap (for each division of phi)
+        for (let pIdx = 0; pIdx <= divs; pIdx++) {
+          const phi = phiMinRad + (pIdx / divs) * deltaPhi;
+          paths.push([
+            new THREE.Vector3(rMin * Math.cos(phi), rMin * Math.sin(phi), z),
+            new THREE.Vector3(rMax * Math.cos(phi), rMax * Math.sin(phi), z)
+          ]);
+        }
+      }
+    } else if (type === 'polar') {
+      const rBounds = [rMin, rMax];
+
+      for (const phi of phiBounds) {
+        paths.push([
+          new THREE.Vector3(rMin * Math.cos(phi), rMin * Math.sin(phi), 0),
+          new THREE.Vector3(rMax * Math.cos(phi), rMax * Math.sin(phi), 0)
+        ]);
+      }
+
+      for (const r of rBounds) {
+        if (r < 1e-4) continue;
+        const pts = [];
+        for (let p = 0; p <= samples; p++) {
+          const phi = phiMinRad + (p / samples) * deltaPhi;
+          pts.push(new THREE.Vector3(r * Math.cos(phi), r * Math.sin(phi), 0));
+        }
+        paths.push(pts);
+      }
+    }
+
+    return paths;
+  }, [type, rMin, rMax, phiMin, phiMax, thetaMin, thetaMax, zMin, zMax, meshDivisions]);
+
   const activeColor = colors 
     ? (type === 'polar' ? colors.polar : type === 'cylindrical' ? colors.cylindrical : type === 'spherical' ? colors.spherical : type === 'custom' ? colors.custom : colors.simplex)
     : (type === 'polar' ? '#06b6d4' : type === 'cylindrical' ? '#a855f7' : type === 'spherical' ? '#f97316' : type === 'custom' ? '#a855f7' : '#eab308');
+
+  const meridianColor = colors && colors.meridianGrid && colors.meridianGrid !== 'inherit' ? colors.meridianGrid : activeColor;
+  const cutEdgesColor = colors && colors.cutEdges && colors.cutEdges !== 'inherit' ? colors.cutEdges : activeColor;
 
   const coreColor = colors ? colors.innerCore : '#22c55e';
 
   return (
     <group position={[a, b, c]}>
       {/* Excluded core (rendered in green/custom core color to show it is cut out) */}
-      {innerGeometry && renderMode !== 'particles' && (
-        <group>
-          <mesh geometry={innerGeometry}>
-            <meshPhongMaterial
-              color={coreColor}
-              transparent={true}
-              opacity={0.15}
-              side={THREE.DoubleSide}
-              shininess={10}
-            />
-          </mesh>
-          <mesh geometry={innerGeometry}>
-            <meshBasicMaterial
-              color={coreColor}
-              wireframe={true}
-              transparent={true}
-              opacity={0.1}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        </group>
-      )}
+
 
       {/* Active swept volume: Conditional representation */}
       {renderMode === 'solid' && (
-        <mesh geometry={geometry}>
-          <meshPhongMaterial
-            color={activeColor}
-            transparent={true}
-            opacity={type === 'simplex' ? 0.25 : 0.45}
-            side={THREE.DoubleSide}
-            shininess={60}
-          />
-          <Edges
-            threshold={30}
-            color={activeColor}
-            lineWidth={4.5}
-          />
-        </mesh>
+        <>
+          <mesh geometry={geometry}>
+            <meshPhongMaterial
+              color={activeColor}
+              transparent={true}
+              opacity={type === 'simplex' ? 0.25 : 0.45}
+              side={THREE.DoubleSide}
+              shininess={60}
+              depthWrite={false}
+            />
+            {showCutEdges && (type === 'simplex' || type === 'custom') && (
+              <Edges
+                threshold={55}
+                color={cutEdgesColor}
+                lineWidth={5.5}
+              />
+            )}
+          </mesh>
+          {showCutEdges && type !== 'simplex' && type !== 'custom' && customCutLinePaths.map((path, idx) => (
+            <Line
+              key={`custom-cut-line-${idx}`}
+              points={path}
+              color={cutEdgesColor}
+              lineWidth={4.5}
+            />
+          ))}
+          {showMeridianEdges && customLinePaths.map((path, idx) => (
+            <Line
+              key={`custom-grid-line-${idx}`}
+              points={path}
+              color={meridianColor}
+              lineWidth={4.5}
+            />
+          ))}
+        </>
       )}
 
       {renderMode === 'wireframe' && (
@@ -546,7 +842,7 @@ const VolumeMesh = ({ type, params, colors, renderMode = 'solid', meshDivisions,
       )}
 
       {/* Show density cloud points for Dirichlet simplex */}
-      {type === 'simplex' && renderMode !== 'solid' && <SimplexDensityPoints params={params} particleCount={particleCount} />}
+      {type === 'simplex' && renderMode === 'particles' && <SimplexDensityPoints params={params} particleCount={particleCount} />}
 
       {/* Center point marker */}
       {renderMode !== 'solid' && (
@@ -684,6 +980,8 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
   const [showXAxis, setShowXAxis] = useState(true);
   const [showYAxis, setShowYAxis] = useState(true);
   const [showZAxis, setShowZAxis] = useState(true);
+  const [showCutEdges, setShowCutEdges] = useState(true);
+  const [showMeridianEdges, setShowMeridianEdges] = useState(true);
   const [showNegativeAxes, setShowNegativeAxes] = useState(false);
   const [showGridXY, setShowGridXY] = useState(true);
   const [showGridXZ, setShowGridXZ] = useState(false);
@@ -814,7 +1112,7 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
         {showYAxis && <Axis dir={new THREE.Vector3(0, 1, 0)} color={customYColor} label="Y" length={axisLength} showNegative={showNegativeAxes} />}
         {showZAxis && <Axis dir={new THREE.Vector3(0, 0, 1)} color={customZColor} label="Z" length={axisLength} showNegative={showNegativeAxes} />}
 
-        <VolumeMesh type={type} params={params} colors={colors} renderMode={renderMode} meshDivisions={meshDivisions} particleCount={particleCount} />
+        <VolumeMesh type={type} params={params} colors={colors} renderMode={renderMode} meshDivisions={meshDivisions} particleCount={particleCount} showCutEdges={showCutEdges} showMeridianEdges={showMeridianEdges} />
         {type === 'custom' && <CustomFieldVisuals params={params} />}
 
         {/* Guidelines / Angle sweeps centered around the shape offset */}
@@ -1077,7 +1375,7 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
         />
       </Canvas>
 
-      <div className="view-presets-overlay" style={{ width: isPresetsCollapsed ? '180px' : '250px', maxHeight: isPresetsCollapsed ? '38px' : '90vh', overflow: 'hidden', transition: 'all 0.3s ease-in-out' }}>
+      <div className="view-presets-overlay" style={{ width: isPresetsCollapsed ? '180px' : '250px', maxHeight: isPresetsCollapsed ? '38px' : '90vh', overflow: 'hidden', transition: 'all 0.3s ease-in-out', zIndex: 110 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isPresetsCollapsed ? '0' : '8px' }}>
           <div className="legend-title" style={{ margin: 0 }}>Cấu hình hiển thị</div>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -1136,7 +1434,7 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
               </button>
             </div>
 
-            {type !== 'simplex' && (
+
               <>
                 <hr className="divider" style={{ margin: '8px 0 6px 0' }} />
                 <div className="legend-title" style={{ marginBottom: '4px' }}>Chế độ hiển thị vật</div>
@@ -1188,6 +1486,46 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
                       onChange={(e) => setUnitSpacing(parseFloat(e.target.value))} 
                       style={{ width: '100%', height: '4px', cursor: 'pointer', margin: '4px 0 0 0', display: 'block', accentColor: 'var(--accent-cyan)' }}
                     />
+                    <div style={{ marginTop: '8px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: 'var(--text-secondary)' }}>
+                        <span>Viền mặt cắt:</span>
+                        <button
+                          onClick={() => setShowCutEdges(!showCutEdges)}
+                          style={{
+                            background: showCutEdges ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.05)',
+                            color: showCutEdges ? '#000' : 'var(--text-secondary)',
+                            border: '1px solid ' + (showCutEdges ? 'var(--accent-cyan)' : 'var(--glass-border)'),
+                            borderRadius: '4px',
+                            padding: '2px 8px',
+                            fontSize: '9px',
+                            fontWeight: 'bold',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s'
+                          }}
+                        >
+                          {showCutEdges ? 'HIỂN THỊ' : 'ẨN'}
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: 'var(--text-secondary)' }}>
+                        <span>Viền kinh tuyến:</span>
+                        <button
+                          onClick={() => setShowMeridianEdges(!showMeridianEdges)}
+                          style={{
+                            background: showMeridianEdges ? 'var(--accent-cyan)' : 'rgba(255,255,255,0.05)',
+                            color: showMeridianEdges ? '#000' : 'var(--text-secondary)',
+                            border: '1px solid ' + (showMeridianEdges ? 'var(--accent-cyan)' : 'var(--glass-border)'),
+                            borderRadius: '4px',
+                            padding: '2px 8px',
+                            fontSize: '9px',
+                            fontWeight: 'bold',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s'
+                          }}
+                        >
+                          {showMeridianEdges ? 'HIỂN THỊ' : 'ẨN'}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -1218,7 +1556,7 @@ const Visualizer3D = ({ type, setType, params, zoom, setZoom, isLocked, setIsLoc
                   </div>
                 )}
               </>
-            )}
+
 
             <hr className="divider" style={{ margin: '8px 0 6px 0' }} />
             <div className="legend-title" style={{ marginBottom: '4px' }}>Bật/Tắt Trục & Mặt phẳng</div>
